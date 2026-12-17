@@ -1,0 +1,225 @@
+"""Evidence tiers, shortlist, ranking and outcome. Pure and deterministic.
+
+Ranking order (documented in the "Why this order?" panel):
+  1. evidence group  A+room < B+room < A/B without room < no recent report
+  2. suitability     confirmed by label < unknown
+  3. travel time     shorter first (road time when available, else estimate)
+  4. code            stable tie-break
+
+Outcome:
+  RECOMMEND      top option reported recently, had room for the group, label fits
+  CONFIRM_FIRST  top option reported recently and had room, but suitability unknown
+  ABSTAIN        no option has recent evidence of room (or no options at all)
+Every outcome still requires a phone confirmation: counts describe a past night.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from enum import Enum
+from typing import Protocol, Sequence
+
+from .suitability import Person, Suitability, Verdict, assess
+
+
+class Tier(str, Enum):
+    A = "reported_last_night"
+    B = "earlier_reports_only"
+    C = "no_recent_reports"
+
+
+class Outcome(str, Enum):
+    RECOMMEND = "recommend"
+    CONFIRM_FIRST = "confirm_first"
+    ABSTAIN = "abstain"
+
+
+@dataclass(frozen=True)
+class NightCount:
+    observed_night: date
+    count: int | None
+    reported_at: datetime | None
+
+
+@dataclass(frozen=True)
+class ShelterFacts:
+    code: str
+    name: str
+    shelter_type: str
+    capacity: int
+    lat: float | None
+    lng: float | None
+    nights: tuple[NightCount, ...]
+
+
+@dataclass(frozen=True)
+class Evidence:
+    tier: Tier
+    last_count: int | None
+    last_night: date | None
+    last_reported_at: datetime | None
+    over_capacity_recently: bool
+    had_room: bool | None  # room for the whole group on the last known night
+
+
+def latest_reported_night(shelters: Sequence[ShelterFacts], decision_time: datetime) -> date | None:
+    """Most recent night for which any count had been filed before ``decision_time``."""
+    nights = [n.observed_night for s in shelters for n in s.nights
+              if n.count is not None and n.reported_at is not None and n.reported_at <= decision_time]
+    return max(nights, default=None)
+
+
+def evidence(s: ShelterFacts, latest: date | None, decision_time: datetime, group_size: int) -> Evidence:
+    known = sorted((n for n in s.nights if n.count is not None and n.reported_at is not None
+                    and n.reported_at <= decision_time), key=lambda n: n.observed_night)
+    if not known:
+        return Evidence(Tier.C, None, None, None, False, None)
+    last = known[-1]
+    tier = Tier.A if latest is not None and last.observed_night >= latest else Tier.B
+    over = any(n.count > s.capacity for n in known if n.count is not None)
+    had_room = (s.capacity - last.count) >= group_size
+    return Evidence(tier, last.count, last.observed_night, last.reported_at, over, had_room)
+
+
+@dataclass(frozen=True)
+class Leg:
+    meters: float
+    seconds: float
+    source: str  # "road" (Amazon Location) or "estimate" (straight line)
+
+
+class Router(Protocol):
+    def legs(self, origin: tuple[float, float], dests: list[tuple[float, float]]) -> list[Leg | None]: ...
+
+
+def haversine_m(a: tuple[float, float], b: tuple[float, float]) -> float:
+    lat1, lng1, lat2, lng2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2
+    return 2 * 6_371_000 * math.asin(math.sqrt(h))
+
+
+class StraightLineRouter:
+    """Fallback: straight line x 1.4 detour at 18 km/h night-time city speed."""
+
+    def legs(self, origin, dests):
+        out = []
+        for d in dests:
+            m = haversine_m(origin, d) * 1.4
+            out.append(Leg(m, m / (18_000 / 3600), "estimate"))
+        return out
+
+
+@dataclass(frozen=True)
+class Option:
+    rank: int
+    shelter: ShelterFacts
+    suitability: Suitability
+    evidence: Evidence
+    straight_m: float
+    leg: Leg
+
+    @property
+    def evidence_group(self) -> int:
+        e = self.evidence
+        if e.tier is Tier.A and e.had_room:
+            return 0
+        if e.tier is Tier.B and e.had_room:
+            return 1
+        if e.tier in (Tier.A, Tier.B):
+            return 2
+        return 3
+
+
+@dataclass(frozen=True)
+class SetAside:
+    shelter: ShelterFacts
+    reason: str
+
+
+@dataclass(frozen=True)
+class Decision:
+    outcome: Outcome
+    options: tuple[Option, ...]
+    set_aside: tuple[SetAside, ...]
+    no_location: tuple[ShelterFacts, ...]
+    latest_night: date | None
+    decision_time: datetime
+    routing: str  # "road", "estimate" or "mixed"
+    notes: tuple[str, ...] = field(default_factory=tuple)
+
+
+SHORTLIST = 8
+MAX_STRAIGHT_M = 12_000
+SHOW = 5
+
+
+def decide(
+    shelters: Sequence[ShelterFacts],
+    group: list[Person],
+    pickup: tuple[float, float],
+    decision_time: datetime,
+    router: Router | None = None,
+) -> Decision:
+    if decision_time.tzinfo is None:
+        raise ValueError("decision_time must be timezone-aware")
+    router = router or StraightLineRouter()
+    latest = latest_reported_night(shelters, decision_time)
+    group_size = len(group)
+
+    candidates: list[tuple[ShelterFacts, Suitability, float]] = []
+    set_aside: list[SetAside] = []
+    no_location: list[ShelterFacts] = []
+    for s in shelters:
+        suit = assess(s.name, group)
+        if suit.verdict is Verdict.NO:
+            set_aside.append(SetAside(s, suit.excluded_reason or "Not suitable"))
+            continue
+        if s.lat is None or s.lng is None:
+            no_location.append(s)
+            continue
+        d = haversine_m(pickup, (s.lat, s.lng))
+        if d <= MAX_STRAIGHT_M:
+            candidates.append((s, suit, d))
+
+    # Shortlist before any paid routing call: nearest by straight line, but make
+    # sure recently-reporting shelters are not crowded out by silent ones.
+    candidates.sort(key=lambda c: c[2])
+    with_ev = [(s, su, d, evidence(s, latest, decision_time, group_size)) for s, su, d in candidates]
+    reporting = [c for c in with_ev if c[3].tier is not Tier.C][:SHORTLIST]
+    silent = [c for c in with_ev if c[3].tier is Tier.C][: max(0, SHORTLIST - len(reporting))]
+    short = reporting + silent
+
+    legs: list[Leg | None] = []
+    if short:
+        try:
+            legs = router.legs(pickup, [(s.lat, s.lng) for s, *_ in short])
+        except Exception:
+            legs = [None] * len(short)
+    fallback = StraightLineRouter()
+    options: list[Option] = []
+    for (s, su, d, ev), leg in zip(short, legs):
+        leg = leg or fallback.legs(pickup, [(s.lat, s.lng)])[0]
+        options.append(Option(0, s, su, ev, d, leg))
+
+    options.sort(key=lambda o: (o.evidence_group, 0 if o.suitability.verdict is Verdict.YES else 1,
+                                o.leg.seconds, o.shelter.code))
+    options = [Option(i + 1, o.shelter, o.suitability, o.evidence, o.straight_m, o.leg)
+               for i, o in enumerate(options[:SHOW])]
+
+    if not options or options[0].evidence_group > 1:
+        outcome = Outcome.ABSTAIN
+    elif options[0].suitability.verdict is Verdict.YES:
+        outcome = Outcome.RECOMMEND
+    else:
+        outcome = Outcome.CONFIRM_FIRST
+    sources = {o.leg.source for o in options}
+    routing = sources.pop() if len(sources) == 1 else ("mixed" if sources else "estimate")
+    notes = []
+    if any(p.unwell for p in group):
+        notes.append("Someone is unwell. Tell the shelter when you call; for an emergency call 112.")
+    if any(p.deaddiction for p in group):
+        notes.append("De-addiction support requested. Ask the shelter what support is available.")
+    return Decision(outcome, tuple(options), tuple(set_aside), tuple(no_location), latest,
+                    decision_time, routing, tuple(notes))

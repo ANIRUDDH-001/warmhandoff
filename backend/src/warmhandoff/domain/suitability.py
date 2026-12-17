@@ -1,0 +1,162 @@
+"""Hard suitability constraints from explicit DUSIB labels.
+
+Rules (see docs/DECISIONS.md D-04, D-15):
+* Only explicit labels count. "Lady Hardinge Hospital" is a place name, not a
+  women's label, so patterns match labels such as "(Women)" or "Ladies Shelter".
+* A missing restrictive label never means "eligible": it means "unknown", and the
+  volunteer is asked to confirm on the call.
+* Floors never imply wheelchair access; only a "Handicapped" label does.
+* De-addiction support and illness are preferences/notes, not constraints, except
+  that a de-addiction-only or recovery shelter is unsuitable for people who don't
+  need it.
+* The group stays together, so a shelter must suit every person.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from enum import Enum
+
+
+class Verdict(str, Enum):
+    YES = "yes"
+    UNKNOWN = "unknown"
+    NO = "no"
+
+
+class Category(str, Enum):
+    WOMAN = "woman"
+    MAN = "man"
+    TRANSGENDER = "transgender"
+    GIRL = "girl"  # under 18
+    BOY = "boy"  # under 18
+    NOT_DISCLOSED = "not_disclosed"
+
+
+CHILDREN = {Category.GIRL, Category.BOY}
+ADULTS = {Category.WOMAN, Category.MAN, Category.TRANSGENDER}
+
+
+@dataclass(frozen=True)
+class Person:
+    category: Category
+    wheelchair: bool = False
+    deaddiction: bool = False
+    unwell: bool = False
+
+
+@dataclass(frozen=True)
+class Labels:
+    women: bool = False
+    men: bool = False
+    family: bool = False
+    deaddiction: bool = False
+    handicapped: bool = False
+    recovery: bool = False
+    mixed_floors: bool = False  # e.g. "(GF)-Handicapped, (FF & SF)-Children Drug Rehabilitation"
+
+
+_WOMEN = re.compile(r"\((?:women|ladies|lady|mahila)\)|ladies shelter", re.I)
+_MEN = re.compile(r"\((?:men|male|gents)\)|\bfor men\b", re.I)
+_FAMILY = re.compile(r"\(famil(?:y|ies)\)", re.I)
+_DEADDICTION = re.compile(r"drug addicts?|de-?addiction|drug rehabilitation", re.I)
+_HANDICAPPED = re.compile(r"handicap", re.I)
+_RECOVERY = re.compile(r"recovery shelter", re.I)
+_MIXED = re.compile(r"\(G\.?F\.?\)\s*-", re.I)
+
+
+def labels_from_name(name: str) -> Labels:
+    return Labels(
+        women=bool(_WOMEN.search(name)),
+        men=bool(_MEN.search(name)),
+        family=bool(_FAMILY.search(name)),
+        deaddiction=bool(_DEADDICTION.search(name)),
+        handicapped=bool(_HANDICAPPED.search(name)),
+        recovery=bool(_RECOVERY.search(name)),
+        mixed_floors=bool(_MIXED.search(name)),
+    )
+
+
+@dataclass(frozen=True)
+class Check:
+    subject: str  # e.g. "Women", "Children", "Wheelchair access"
+    verdict: Verdict
+    reason: str
+
+
+@dataclass(frozen=True)
+class Suitability:
+    verdict: Verdict
+    checks: tuple[Check, ...] = field(default_factory=tuple)
+
+    @property
+    def excluded_reason(self) -> str | None:
+        return next((c.reason for c in self.checks if c.verdict is Verdict.NO), None)
+
+
+_RANK = {Verdict.YES: 0, Verdict.UNKNOWN: 1, Verdict.NO: 2}
+
+
+def _worst(verdicts: list[Verdict]) -> Verdict:
+    return max(verdicts, key=_RANK.__getitem__)
+
+
+_SUBJECT = {
+    Category.WOMAN: "Women", Category.MAN: "Men", Category.TRANSGENDER: "Transgender people",
+    Category.GIRL: "Children", Category.BOY: "Children", Category.NOT_DISCLOSED: "Gender not disclosed",
+}
+
+
+def _category_check(cat: Category, lab: Labels, group: list[Person]) -> Check:
+    has_child = any(p.category in CHILDREN for p in group)
+    has_adult = any(p.category in ADULTS for p in group)
+    subject = _SUBJECT[cat]
+    ask = f"{subject}: not stated. Ask when you call."
+    if lab.mixed_floors and not (lab.women or lab.men or lab.family):
+        return Check(subject, Verdict.UNKNOWN, "Different floors serve different groups. Ask when you call.")
+    if lab.women:
+        if cat is Category.WOMAN:
+            return Check(subject, Verdict.YES, "Women: yes, by DUSIB label")
+        if cat is Category.MAN:
+            return Check(subject, Verdict.NO, "Women-only shelter")
+        return Check(subject, Verdict.UNKNOWN, ask)
+    if lab.men:
+        if cat is Category.MAN:
+            return Check(subject, Verdict.YES, "Men: yes, by DUSIB label")
+        if cat in (Category.WOMAN, Category.GIRL):
+            return Check(subject, Verdict.NO, "Men-only shelter")
+        return Check(subject, Verdict.UNKNOWN, ask)
+    if lab.family:
+        if cat in CHILDREN and has_adult:
+            return Check(subject, Verdict.YES, "Children with family: yes, family shelter")
+        if cat in (Category.WOMAN, Category.MAN) and has_child:
+            return Check(subject, Verdict.YES, "Parents with children: yes, family shelter")
+        return Check(subject, Verdict.UNKNOWN, ask)
+    return Check(subject, Verdict.UNKNOWN, f"{subject}: the shelter's label doesn't say. Ask when you call.")
+
+
+def assess(name: str, group: list[Person]) -> Suitability:
+    """Suitability of the shelter called ``name`` for the whole group."""
+    if not group:
+        raise ValueError("group must contain at least one person")
+    lab = labels_from_name(name)
+    checks: dict[str, Check] = {}
+
+    def add(c: Check) -> None:
+        prev = checks.get(c.subject)
+        if prev is None or _RANK[c.verdict] > _RANK[prev.verdict]:
+            checks[c.subject] = c
+
+    for p in group:
+        add(_category_check(p.category, lab, group))
+    if any(p.wheelchair for p in group):
+        add(Check("Wheelchair access", Verdict.YES if lab.handicapped else Verdict.UNKNOWN,
+                  "Wheelchair access: labelled for disabled people" if lab.handicapped
+                  else "Wheelchair access: not stated. Floor level is not evidence."))
+    if lab.deaddiction and not lab.mixed_floors and not any(p.deaddiction for p in group):
+        add(Check("Purpose", Verdict.NO, "De-addiction shelter only"))
+    if lab.recovery:
+        add(Check("Purpose", Verdict.UNKNOWN if any(p.unwell for p in group) else Verdict.NO,
+                  "Recovery shelter for people leaving hospital"))
+    return Suitability(_worst([c.verdict for c in checks.values()]), tuple(checks.values()))

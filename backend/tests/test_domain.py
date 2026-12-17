@@ -1,0 +1,203 @@
+"""Suitability and ranking rules, using real DUSIB shelter names."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+
+import pytest
+
+from warmhandoff.domain.ranking import (
+    Leg, NightCount, Outcome, ShelterFacts, StraightLineRouter, Tier, decide, evidence,
+)
+from warmhandoff.domain.suitability import Category, Person, Verdict, assess, labels_from_name
+from warmhandoff.ingest.parse import IST
+
+W, M, G, B, T, N = (Person(c) for c in (Category.WOMAN, Category.MAN, Category.GIRL, Category.BOY,
+                                         Category.TRANSGENDER, Category.NOT_DISCLOSED))
+
+# ---------- labels ----------
+
+
+@pytest.mark.parametrize("name,field", [
+    ("Community Hall, Regharpura, Karol Bagh (Ladies Shelter)", "women"),
+    ("Kabir Basti near Subzi Mandi Police Station (Women) (Rangshala near NS Code 20)", "women"),
+    ("Munirka near Masjid Sec.- 4, R. K. Puram (Men)", "men"),
+    ("Kali Mandir, Sector - 3 Rohini for Men", "men"),
+    ("Kotla Mubarakpur, Ground Floor, De-addiction (Men)", "deaddiction"),
+    ("Sarai Kale Khan in Parking, Double Storey at Ground Floor (Recovery Shelter)", "recovery"),
+])
+def test_labels(name, field):
+    assert getattr(labels_from_name(name), field)
+
+
+def test_place_names_are_not_labels():
+    lab = labels_from_name("Lady Hardinge Hospital near Gate No.1 (Tent-1) (3 Tents)")
+    assert not lab.women and not lab.men
+
+
+def test_ground_floor_is_not_wheelchair_access():
+    s = assess("Kotla Mubarakpur, Ground Floor, De-addiction (Men)", [Person(Category.MAN, wheelchair=True, deaddiction=True)])
+    wc = next(c for c in s.checks if c.subject == "Wheelchair access")
+    assert wc.verdict is Verdict.UNKNOWN
+
+
+# ---------- suitability ----------
+
+
+def test_women_shelter_for_woman_is_yes():
+    assert assess("Community Hall, Regharpura, Karol Bagh (Ladies Shelter)", [W]).verdict is Verdict.YES
+
+
+def test_women_shelter_excludes_men():
+    s = assess("Pushta Usmanpur Opp. Jag Pravesh Hospital (Women)", [W, M])
+    assert s.verdict is Verdict.NO and s.excluded_reason == "Women-only shelter"
+
+
+def test_children_at_women_shelter_are_unknown_not_eligible():
+    s = assess("Community Hall, Regharpura, Karol Bagh (Ladies Shelter)", [W, G])
+    assert s.verdict is Verdict.UNKNOWN
+    assert any("Children" in c.subject and c.verdict is Verdict.UNKNOWN for c in s.checks)
+
+
+def test_unlabelled_shelter_is_unknown_never_yes():
+    for group in ([W], [M], [T], [N], [W, B]):
+        assert assess("Yamuna Bazar Old Bridge", group).verdict is Verdict.UNKNOWN
+
+
+def test_men_shelter_excludes_women_and_girls():
+    assert assess("Kali Mandir, Sector - 3 Rohini for Men", [W]).verdict is Verdict.NO
+    assert assess("Kali Mandir, Sector - 3 Rohini for Men", [M, G]).verdict is Verdict.NO
+
+
+def test_deaddiction_only_shelter_excluded_unless_needed():
+    name = "Community center Parda Bagh (IInd Floor) Drug Addicts (Women)"
+    assert assess(name, [W]).verdict is Verdict.NO
+    assert assess(name, [Person(Category.WOMAN, deaddiction=True)]).verdict is Verdict.YES
+
+
+def test_mixed_floor_shelter_is_unknown():
+    name = "Delhi Gate (GF)-Handicapped, (FF & SF)-Children Drug Rehabilitation Centre"
+    s = assess(name, [Person(Category.MAN, wheelchair=True)])
+    assert s.verdict is Verdict.UNKNOWN
+    assert next(c for c in s.checks if c.subject == "Wheelchair access").verdict is Verdict.YES
+
+
+def test_family_label_supports_parent_with_child():
+    assert assess("Munirka Shelter (Family)", [W, B]).verdict is Verdict.YES
+    assert assess("Munirka Shelter (Family)", [M]).verdict is Verdict.UNKNOWN
+
+
+def test_empty_group_rejected():
+    with pytest.raises(ValueError):
+        assess("x", [])
+
+
+# ---------- evidence and ranking ----------
+
+T0 = datetime(2026, 12, 17, 23, 0, tzinfo=IST)
+LAST = date(2026, 12, 16)
+PICKUP = (28.6500, 77.2300)
+
+
+def shelter(code, name, cap, counts, lat=28.651, lng=77.231, filed_late=False):
+    nights = []
+    for i, c in enumerate(counts):
+        d = LAST - timedelta(days=len(counts) - 1 - i)
+        at = datetime(d.year, d.month, d.day, 23, 30, tzinfo=IST) + timedelta(hours=12)
+        if filed_late and i == len(counts) - 1:
+            at = T0 + timedelta(hours=1)  # filed after the decision: must be invisible
+        nights.append(NightCount(d, c, at if c is not None else None))
+    return ShelterFacts(code, name, "rcc", cap, lat, lng, tuple(nights))
+
+
+def test_tiers():
+    a = shelter("1", "x", 50, [10, 12])
+    b = shelter("2", "x", 50, [10, None])
+    c = shelter("3", "x", 50, [None, None])
+    assert evidence(a, LAST, T0, 1).tier is Tier.A
+    assert evidence(b, LAST, T0, 1).tier is Tier.B
+    assert evidence(c, LAST, T0, 1).tier is Tier.C
+
+
+def test_reports_after_decision_time_are_ignored():
+    s = shelter("1", "x", 50, [10, 12], filed_late=True)
+    ev = evidence(s, LAST, T0, 1)
+    assert ev.tier is Tier.B and ev.last_count == 10
+
+
+def test_group_size_counts_for_room():
+    s = shelter("1", "x", 50, [48])
+    assert evidence(s, LAST, T0, 2).had_room is True
+    assert evidence(s, LAST, T0, 3).had_room is False
+
+
+def test_recommend_when_labelled_and_reported():
+    women = shelter("018", "Community Hall, Regharpura, Karol Bagh (Ladies Shelter)", 110, [20, 13], lat=28.652)
+    d = decide([women], [W], PICKUP, T0)
+    assert d.outcome is Outcome.RECOMMEND and d.options[0].shelter.code == "018"
+
+
+def test_confirm_first_when_suitability_unknown():
+    d = decide([shelter("098", "Yamuna Bazar Old Bridge", 60, [20, 25])], [W], PICKUP, T0)
+    assert d.outcome is Outcome.CONFIRM_FIRST
+
+
+def test_abstain_when_no_recent_reports():
+    d = decide([shelter("094", "Munirka (Ladies Shelter)", 50, [None, None])], [W], PICKUP, T0)
+    assert d.outcome is Outcome.ABSTAIN
+    assert d.options[0].evidence.tier is Tier.C
+
+
+def test_abstain_when_all_full():
+    d = decide([shelter("054", "Delhi Gate (Ladies Shelter)", 50, [66, 66])], [W], PICKUP, T0)
+    assert d.outcome is Outcome.ABSTAIN
+
+
+def test_reported_with_room_beats_nearer_silent():
+    near_silent = shelter("1", "Near (Ladies Shelter)", 50, [None, None], lat=28.6501)
+    far_reported = shelter("2", "Far (Ladies Shelter)", 50, [10, 10], lat=28.69)
+    d = decide([near_silent, far_reported], [W], PICKUP, T0)
+    assert [o.shelter.code for o in d.options] == ["2", "1"]
+
+
+def test_excluded_shelters_are_listed_with_reason():
+    d = decide([shelter("202", "Pushta Usmanpur (Women)", 50, [10, 10])], [M], PICKUP, T0)
+    assert not d.options and d.set_aside[0].reason == "Women-only shelter"
+    assert d.outcome is Outcome.ABSTAIN
+
+
+def test_shelters_without_coordinates_are_reported_not_dropped():
+    s = shelter("5", "x (Ladies Shelter)", 50, [10, 10], lat=None, lng=None)
+    d = decide([s], [W], PICKUP, T0)
+    assert d.no_location[0].code == "5"
+
+
+def test_router_failure_falls_back_to_estimate():
+    class Broken:
+        def legs(self, o, ds):
+            raise TimeoutError
+
+    d = decide([shelter("1", "x (Ladies Shelter)", 50, [1, 1])], [W], PICKUP, T0, router=Broken())
+    assert d.routing == "estimate"
+
+
+def test_partial_router_result_is_mixed():
+    class Half:
+        def legs(self, o, ds):
+            return [Leg(1000, 120, "road")] + [None] * (len(ds) - 1)
+
+    shelters = [shelter(str(i), "x (Ladies Shelter)", 50, [1, 1], lat=28.651 + i / 1000) for i in range(3)]
+    assert decide(shelters, [W], PICKUP, T0, router=Half()).routing == "mixed"
+
+
+def test_naive_time_rejected():
+    with pytest.raises(ValueError):
+        decide([], [W], PICKUP, datetime(2026, 12, 17))
+
+
+def test_deterministic():
+    shelters = [shelter(str(i), "x (Ladies Shelter)", 50, [i, i], lat=28.651 + i / 500) for i in range(12)]
+    a = decide(shelters, [W], PICKUP, T0)
+    b = decide(list(reversed(shelters)), [W], PICKUP, T0)
+    assert [o.shelter.code for o in a.options] == [o.shelter.code for o in b.options]
+    assert StraightLineRouter().legs(PICKUP, [PICKUP])[0].meters == 0
