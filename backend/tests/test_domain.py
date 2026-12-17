@@ -95,7 +95,35 @@ def test_mixed_floor_shelter_is_unknown():
     name = "Delhi Gate (GF)-Handicapped, (FF & SF)-Children Drug Rehabilitation Centre"
     s = assess(name, [Person(Category.MAN, wheelchair=True)])
     assert s.verdict is Verdict.UNKNOWN
-    assert next(c for c in s.checks if c.subject == "Wheelchair access").verdict is Verdict.YES
+    # D-44: a "Handicapped" label is not evidence of step-free access, an accessible toilet or a usable bed.
+    wc = next(c for c in s.checks if c.subject == "Wheelchair access")
+    assert wc.verdict is Verdict.UNKNOWN and "labelled for disabled people" in wc.reason
+    # Children's drug rehabilitation on other floors is not de-addiction support for an adult.
+    s = assess(name, [Person(Category.MAN, deaddiction=True)])
+    assert next(c for c in s.checks if c.subject == "De-addiction support").verdict is Verdict.UNKNOWN
+
+
+@pytest.mark.parametrize("name", [
+    "Bangla Sahib for Male", "Jama Masjid (ii) Male", "Kali Mandir, Sector - 3 Rohini for Men",
+    "Anand Vihar -1 (Male)", "Munirka near Masjid Sec.- 4, R. K. Puram (Men)"])
+def test_f4_gender_label_does_not_prove_deaddiction_support(name):
+    """F4 (D-43): a men's label alone used to make 'man + wants de-addiction support' a full match."""
+    s = assess(name, [Person(Category.MAN, deaddiction=True)])
+    assert s.verdict is Verdict.UNKNOWN
+    assert {c.subject: c.verdict for c in s.checks} == {"Men": Verdict.YES, "De-addiction support": Verdict.UNKNOWN}
+    assert assess(name, [M]).verdict is Verdict.YES  # no requirement beyond gender: unchanged
+
+
+def test_group_suitability_is_the_conjunction_of_every_member():
+    name = "Bangla Sahib for Male"
+    assert assess(name, [M, M]).verdict is Verdict.YES
+    assert assess(name, [M, Person(Category.MAN, deaddiction=True)]).verdict is Verdict.UNKNOWN
+    assert assess(name, [M, W]).verdict is Verdict.NO  # explicit incompatibility wins over everything
+
+
+def test_labelled_deaddiction_shelter_meets_the_need():
+    s = assess("Kotla Mubarakpur, Ground Floor, De-addiction (Men)", [Person(Category.MAN, deaddiction=True)])
+    assert s.verdict is Verdict.YES
 
 
 def test_family_label_supports_parent_with_child():

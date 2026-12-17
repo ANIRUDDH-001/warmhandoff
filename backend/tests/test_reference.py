@@ -26,17 +26,12 @@ def test_reference_stays_inside_the_golden_answer(row):
     assert got and got <= row.acceptable, (sorted(got), row.why)
 
 
-# Divergences from the spec that are known, reported in docs/REFERENCE_EVAL.md, and left for the team to
-# decide because fixing them changes outcomes (D-42). Any other divergence fails.
-KNOWN = {
-    ("Bangla Sahib for Male", "man:deaddiction"): "unsafe",  # F4: says "suits" though support is unstated
-}
-
-
+# F4 is fixed (D-43): no divergence is pinned any more. Production may only agree with the golden answer or be
+# more conservative (unknown where the label settles it: F1, F5, kept by D-15). Anything else fails.
 @pytest.mark.parametrize("row", ROWS, ids=lambda r: f"{r.group}@{r.name[:30]}")
-def test_production_divergences_are_only_known_or_conservative(row):
+def test_production_divergences_are_only_conservative(row):
     got = classify(prod(row.name, parse_group(row.group)), row.acceptable)
-    assert got in (None, "conservative", KNOWN.get((row.name, row.group))), row.why
+    assert got in (None, "conservative"), (got, row.why)
 
 
 def test_golden_table_covers_adversarial_cases():

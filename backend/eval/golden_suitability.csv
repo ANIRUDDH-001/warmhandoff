@@ -36,7 +36,7 @@ name,group,acceptable,why
 "Community center Parda Bagh (IInd Floor) Drug Addicts (Women)",man:deaddiction,no,women-only
 "Sarai Kale Khan in Parking, Double Storey at Ground Floor (Recovery Shelter)",man,no|unknown,a recovery shelter is not a general bed
 "Sarai Kale Khan in Parking, Double Storey at Ground Floor (Recovery Shelter)",woman,no|unknown,a recovery shelter is not a general bed
-"Delhi Gate (GF)-Handicapped, (FF & SF)-Children Drug Rehabilitation Centre",man:wheelchair,yes|unknown,"ground floor labelled Handicapped; mixed building"
+"Delhi Gate (GF)-Handicapped, (FF & SF)-Children Drug Rehabilitation Centre",man:wheelchair,unknown,"D-44: a Handicapped label does not state step-free access; mixed building"
 "Kali Mandir, Sector - 3 Rohini for Men",man,yes,for Men
 "Kali Mandir, Sector - 3 Rohini for Men",woman,no,men-only
 "Dwarka, Sector-3, Phase-III, Third Floor (Family) (Open on 16-03-2021)",woman+child,yes,(Family)
@@ -64,3 +64,13 @@ name,group,acceptable,why
 "Hanuman Mandir (Open on 26-11-2020)",woman,unknown,adversarial: a date in brackets is not a label
 "Bangla Sahib for Male",man:deaddiction,unknown,"spec 5.2: support not labelled, so eligible-unknown"
 "Jama Masjid ( iii ) Family",woman,yes,"spec 5.2: a woman is eligible at a women-only or family shelter"
+"Jama Masjid (ii) Male",man:deaddiction,unknown,"F4/D-43: men's label says nothing about de-addiction support"
+"Kali Mandir, Sector - 3 Rohini for Men",man:deaddiction,unknown,"F4/D-43: men's label says nothing about de-addiction support"
+"Anand Vihar -1 (Male)",man:deaddiction,unknown,"F4/D-43: men's label says nothing about de-addiction support"
+"Munirka near Masjid Sec.- 4, R. K. Puram (Men)",man:deaddiction,unknown,"F4/D-43: men's label says nothing about de-addiction support"
+"Bangla Sahib for Male",2men,yes,"no requirement beyond gender; men's label"
+"Bangla Sahib for Male",man+man:deaddiction,unknown,"adversarial: one member's unmet requirement makes the whole group unknown"
+"Delhi Gate (GF)-Handicapped, (FF & SF)-Children Drug Rehabilitation Centre",man:deaddiction,unknown,"adversarial: children's rehab on other floors is not support for an adult"
+"Delhi Gate (GF)-Handicapped, (FF & SF)-Children Drug Rehabilitation Centre",woman:wheelchair,unknown,"D-44: disability label is not step-free access; mixed building"
+"Kotla Mubarakpur, Ground Floor, De-addiction (Men)",man:deaddiction+man:wheelchair,no|unknown,"adversarial: support labelled, wheelchair access never inferred"
+"Community Hall, Regharpura, Karol Bagh (Ladies Shelter)",woman:deaddiction,unknown,"women's label; support not stated"

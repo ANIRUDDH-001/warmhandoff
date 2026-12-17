@@ -130,12 +130,16 @@ def _gender(p: RefPerson, lab: RefLabels, group: tuple[RefPerson, ...], men_defa
     return frozenset({UNKNOWN})
 
 
-def _needs(p: RefPerson, lab: RefLabels) -> frozenset[str]:
+def _needs(p: RefPerson, lab: RefLabels, name: str = "") -> frozenset[str]:
     out = {YES}
     if p.wheelchair:
-        out = {YES} if lab.handicapped else {UNKNOWN}  # floors are never evidence
+        # D-44: neither a floor nor a disability label states step-free access, so it is never "yes".
+        out = {UNKNOWN}
     if p.deaddiction:
-        out = {_worst(a, b) for a in out for b in ({YES} if lab.deaddiction else {UNKNOWN})}
+        # D-43 (spec 5.2): support counts only when the label offers it for the whole building. A building whose
+        # floors serve different groups ("(GF)-..., (FF & SF)-Children Drug Rehabilitation") does not settle it.
+        mixed = bool(re.search(r"\(\s*g\.?\s*f\.?\s*\)\s*-", name, flags=re.I))
+        out = {_worst(a, b) for a in out for b in ({YES} if lab.deaddiction and not mixed else {UNKNOWN})}
     elif lab.deaddiction and not lab.handicapped:
         out = {_worst(a, b) for a in out for b in (NO, UNKNOWN)}  # a de-addiction unit, not a general bed
     return frozenset(out)
@@ -144,7 +148,7 @@ def _needs(p: RefPerson, lab: RefLabels) -> frozenset[str]:
 def ref_group(name: str, group: tuple[RefPerson, ...], men_default: str = YES) -> frozenset[str]:
     """Acceptable verdicts for the whole group. The group stays together, so the worst person decides."""
     lab = ref_labels(name)
-    per = [frozenset(_worst(a, b) for a in _gender(p, lab, group, men_default) for b in _needs(p, lab)) for p in group]
+    per = [frozenset(_worst(a, b) for a in _gender(p, lab, group, men_default) for b in _needs(p, lab, name)) for p in group]
     return frozenset(_worst(*combo) for combo in product(*per))
 
 
