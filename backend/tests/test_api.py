@@ -179,3 +179,9 @@ def test_unknown_route_and_bad_json(env):
     r = env.handler({"rawPath": "/options", "requestContext": {"http": {"method": "POST"}}, "headers": {},
                      "body": "{not json"}, None)
     assert r["statusCode"] == 400
+
+
+def test_cors_preflight_is_answered_without_auth(env):
+    event = {"rawPath": "/referrals", "requestContext": {"http": {"method": "OPTIONS"}},
+             "headers": {"origin": "http://localhost:5173", "access-control-request-method": "POST"}}
+    assert env.handler(event, None)["statusCode"] == 204

@@ -400,6 +400,8 @@ def handler(event, context):
     http = (event.get("requestContext") or {}).get("http") or {}
     method, path = http.get("method", "GET"), event.get("rawPath", "/")
     headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
+    if method == "OPTIONS":  # CORS preflight; API Gateway adds the Access-Control headers
+        return {"statusCode": 204, "headers": {"cache-control": "no-store"}, "body": ""}
     status, payload = 500, {"error": {"code": "internal", "message": "Something went wrong. Try again."}}
     try:
         raw = event.get("body") or ""
