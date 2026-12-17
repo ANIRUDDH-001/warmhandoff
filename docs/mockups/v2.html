@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WarmHandoff: revised UI direction (light, A + C)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --fog:#f2f4f7; --paper:#ffffff; --ink:#1a2238; --slate:#4b5565; --line:#d9dee6; --line2:#e8ecf1;
+  --route:#2a55a5; --route-soft:#e4ecf8;
+  --lamp:#f0a830; --lamp-deep:#c7801a; --lamp-soft:#fdf1dc;
+  --ok:#1d7a52; --ok-soft:#e3f2ea; --earlier:#9a600e; --unk:#6a4fb6; --unk-soft:#efeaf9; --over:#b42318; --over-soft:#fbe9e7;
+  --r-s:6px; --r-m:10px; --r-l:16px;
+  font-family:"Atkinson Hyperlegible Next",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#cfd5dd;color:var(--ink);font-size:15px;line-height:1.45}
+.doc{max-width:1480px;margin:0 auto;padding:36px 28px 90px}
+.doc>h1{font-size:30px;font-weight:800;letter-spacing:-.2px}
+.lead{max-width:78ch;color:#2c3446;margin:8px 0 26px;line-height:1.55}
+.block{background:#e3e7ec;border-radius:var(--r-l);padding:26px;margin-top:26px}
+.block>h2{font-size:21px;font-weight:800;margin-bottom:4px}
+.block>p{max-width:80ch;color:#2c3446;margin-bottom:18px}
+.cap{font-size:13px;font-weight:600;color:#3d4556;margin:0 0 7px 2px}
+.desk{width:1100px;max-width:100%;height:740px;border-radius:12px;overflow:hidden;box-shadow:0 1px 0 #b8c0cb,0 24px 50px -18px rgba(26,34,56,.35);background:var(--fog)}
+.phones{display:flex;flex-wrap:wrap;gap:24px}
+.phone{width:348px;height:740px;border-radius:36px;border:9px solid #1a2238;overflow:hidden;background:var(--fog);box-shadow:0 24px 50px -18px rgba(26,34,56,.35);position:relative}
+
+/* ---- shared UI ---- */
+.bar{display:flex;align-items:center;gap:18px;height:58px;padding:0 22px;background:var(--paper);border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:9px;font-weight:800;font-size:18px}
+.logo svg{flex:none}
+.fresh{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--slate)}
+.fresh b{color:var(--ink);font-weight:600}
+.pill{font-size:13px;font-weight:600;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+.pill.sim{border-style:dashed;border-color:var(--unk);color:var(--unk);background:var(--unk-soft)}
+.right{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+.btn{font:inherit;font-weight:700;font-size:15px;border:0;border-radius:var(--r-m);padding:11px 16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .15s,box-shadow .15s}
+.btn-primary{background:var(--lamp);color:var(--ink);box-shadow:inset 0 -2px 0 var(--lamp-deep)}
+.btn-primary:hover{background:#f4b84f}
+.btn-quiet{background:var(--paper);color:var(--ink);border:1px solid var(--line)}
+.btn-danger{background:var(--paper);color:var(--over);border:1px solid #e6b3ad}
+.btn:focus-visible{outline:3px solid var(--route);outline-offset:2px}
+.btn.full{width:100%}
+
+/* evidence shapes */
+.ev{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700}
+.ev i{flex:none;width:12px;height:12px;display:inline-block}
+.ev.a{color:var(--ok)} .ev.a i{background:var(--ok);border-radius:50%}
+.ev.b{color:var(--earlier)} .ev.b i{border:2.5px solid var(--earlier);border-radius:50%}
+.ev.c{color:var(--unk)} .ev.c i{width:10px;height:10px;border:2px dashed var(--unk);transform:rotate(45deg);margin:0 1px}
+.ev.x{color:var(--over)} .ev.x i{background:var(--over);border-radius:50%;position:relative}
+.ev.x i::after{content:"";position:absolute;left:3px;right:3px;top:5px;height:2px;background:#fff}
+
+/* route-stop list (from C) */
+.stops{position:relative;list-style:none;padding-left:34px}
+.stops::before{content:"";position:absolute;left:12px;top:22px;bottom:30px;width:4px;border-radius:2px;background:var(--route-soft)}
+.stop{position:relative;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-m);padding:14px 16px 14px;margin-bottom:12px}
+.stop::before{content:"";position:absolute;left:-30px;top:18px;width:16px;height:16px;border-radius:50%;background:var(--paper);border:4px solid var(--route-soft)}
+.stop.pick{border-color:var(--route);box-shadow:0 0 0 1px var(--route)}
+.stop.pick::before{border-color:var(--route);background:var(--lamp)}
+.stop.pick::after{content:"";position:absolute;left:-36px;top:12px;width:28px;height:28px;border-radius:50%;border:2px solid var(--lamp);opacity:0;animation:ping 1.6s ease-out .9s 2}
+.stop h4{font-size:16.5px;font-weight:700;line-height:1.3;margin:5px 0 6px}
+.stop .meta{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13.5px;color:var(--slate)}
+.stop .meta strong{color:var(--ink);font-weight:600}
+.stop .eta{position:absolute;right:16px;top:14px;text-align:right;font-weight:800;font-size:20px;line-height:1}
+.stop .eta small{display:block;font-size:12px;font-weight:600;color:var(--slate);margin-top:3px}
+.stop .acts{display:flex;gap:8px;margin-top:12px}
+.bar-meter{height:6px;border-radius:3px;background:var(--line2);margin-top:9px;overflow:hidden;max-width:220px}
+.bar-meter span{display:block;height:100%;background:var(--ok);border-radius:3px}
+.verdict{display:flex;gap:12px;align-items:flex-start;background:var(--ok-soft);border:1px solid #bfe0cd;border-radius:var(--r-m);padding:12px 14px;margin-bottom:16px;font-size:14.5px}
+.verdict.abst{background:var(--unk-soft);border-color:#d7cdf0}
+.verdict svg{flex:none;margin-top:2px}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 16px}
+.chip{font-size:13.5px;font-weight:600;padding:6px 11px;border-radius:999px;background:var(--paper);border:1px solid var(--line)}
+.chip.on{background:var(--route-soft);border-color:#b9cbeb;color:var(--route)}
+.aside{font-size:13.5px;color:var(--slate);padding-left:34px}
+.aside a{color:var(--route);font-weight:600}
+
+/* desktop layout */
+.vol{display:grid;grid-template-columns:470px 1fr;height:calc(100% - 58px)}
+.vol .left{padding:20px 22px;overflow:hidden;border-right:1px solid var(--line);background:var(--fog)}
+.vol h3{font-size:23px;font-weight:800;line-height:1.2}
+.vol .sub{font-size:14px;color:var(--slate);margin-top:3px}
+.map{position:relative;background:#eef2f6;overflow:hidden}
+.map svg.base{position:absolute;inset:0;width:100%;height:100%}
+.routepath{stroke-dasharray:520;stroke-dashoffset:520;animation:draw 1.4s cubic-bezier(.4,0,.2,1) .2s forwards}
+.card{position:absolute;background:rgba(255,255,255,.96);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:0 8px 24px -12px rgba(26,34,56,.3)}
+.citycard{left:18px;top:18px;width:360px;padding:14px 16px}
+.citycard .n{font-size:30px;font-weight:800;line-height:1}
+.citycard .row{display:flex;gap:18px;align-items:flex-end;margin-bottom:10px}
+.citycard p{font-size:13.5px;color:var(--slate)}
+.cov{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:10px 0 6px}
+.cov span{display:block;height:100%}
+.legend{right:18px;bottom:18px;padding:10px 14px;display:grid;gap:6px}
+.zoom{right:18px;top:18px;display:grid}
+.zoom b{width:36px;height:36px;display:grid;place-items:center;font-size:18px;border-bottom:1px solid var(--line)}
+.zoom b:last-child{border:0}
+.attr{position:absolute;left:10px;bottom:6px;font-size:11px;color:#6b7383}
+
+/* phone layouts */
+.ph-bar{height:56px;display:flex;align-items:center;padding:0 16px;background:var(--paper);border-bottom:1px solid var(--line);gap:10px}
+.ph-body{padding:16px;height:calc(100% - 56px - 74px);overflow:hidden}
+.ph-foot{position:absolute;left:0;right:0;bottom:0;height:74px;padding:12px 16px;background:var(--paper);border-top:1px solid var(--line);display:flex;gap:8px}
+.ph-body h3{font-size:21px;font-weight:800;line-height:1.2}
+.ph-body .sub{font-size:13.5px;color:var(--slate);margin-top:3px}
+.mini-map{height:120px;border-radius:var(--r-m);background:#eef2f6;border:1px solid var(--line);margin:12px 0;overflow:hidden}
+.typebar{display:grid;gap:8px;margin-top:12px}
+.trow{display:grid;grid-template-columns:96px 1fr 48px;align-items:center;gap:10px;font-size:13.5px}
+.trow .track{height:10px;border-radius:5px;background:var(--line2);overflow:hidden}
+.trow .track span{display:block;height:100%;background:var(--route)}
+.trow .track span.hot{background:var(--over)}
+.trow b{text-align:right;font-weight:700}
+.note-s{font-size:12.5px;color:var(--slate);margin-top:10px}
+
+/* journey (C's line) */
+.journey{list-style:none;position:relative;padding-left:34px;margin-top:16px}
+.journey::before{content:"";position:absolute;left:12px;top:8px;bottom:8px;width:4px;border-radius:2px;background:var(--route)}
+.journey li{position:relative;padding-bottom:16px;font-size:14.5px}
+.journey li::before{content:"";position:absolute;left:-29px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--paper);border:4px solid var(--route)}
+.journey li.ok::before{background:var(--ok);border-color:var(--ok)}
+.journey li.x::before{background:var(--paper);border-color:var(--over)}
+.journey li.now::before{background:var(--lamp);border-color:var(--ink)}
+.journey li.next{color:var(--slate)}
+.journey li.next::before{border-color:#b9c4d6}
+.journey time{display:block;font-size:12.5px;color:var(--slate)}
+.journey li.x span{color:var(--over);font-weight:600}
+.hold{display:flex;align-items:center;gap:14px;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-m);padding:12px 14px;margin-top:14px}
+.ring{--p:.62;width:56px;height:56px;flex:none}
+.ring circle{fill:none;stroke-width:6}
+.ring .bg{stroke:var(--line2)}
+.ring .fg{stroke:var(--lamp-deep);stroke-linecap:round;stroke-dasharray:157;stroke-dashoffset:calc(157*(1 - var(--p)));transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dashoffset 1s linear}
+.hold b{font-size:22px;font-weight:800;display:block;line-height:1.1}
+.hold span{font-size:13px;color:var(--slate)}
+.simbanner{display:flex;gap:10px;align-items:flex-start;border:1.5px dashed var(--unk);background:var(--unk-soft);color:#3f2d7a;border-radius:var(--r-m);padding:10px 12px;font-size:13.5px;margin-bottom:14px}
+.incoming{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-m);padding:14px}
+.incoming dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px;margin-top:8px}
+.incoming dt{color:var(--slate)}
+.stack{display:grid;gap:8px;margin-top:14px}
+
+/* states sheet */
+.states{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;background:var(--paper);border-radius:var(--r-l);padding:20px}
+.states h5{font-size:13px;font-weight:700;color:var(--slate);margin-bottom:10px}
+.states .col{display:grid;gap:10px;align-content:start}
+.btn.hover{background:#f4b84f}
+.btn.focus{outline:3px solid var(--route);outline-offset:2px}
+.btn.dis{background:var(--line2);color:#8a93a3;box-shadow:none;cursor:not-allowed}
+.spin{width:16px;height:16px;border:2.5px solid rgba(26,34,56,.25);border-top-color:var(--ink);border-radius:50%;animation:spin .8s linear infinite}
+.toast{display:flex;gap:10px;align-items:center;background:var(--ink);color:#fff;border-radius:var(--r-m);padding:11px 14px;font-size:14px}
+.toast.err{background:var(--over-soft);color:#7a1a12;border:1px solid #efc2bc}
+.skel{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--line2),#f6f8fa,var(--line2));background-size:200% 100%;animation:sh 1.4s linear infinite}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+.sw{width:144px;background:var(--paper);border-radius:8px;overflow:hidden;font-size:12.5px;line-height:1.35}
+.sw i{display:block;height:40px}
+.sw span{display:block;padding:6px 8px}
+.notes{columns:2;column-gap:36px;max-width:1100px;font-size:14px;color:#2c3446}
+.notes li{margin:0 0 8px 18px;break-inside:avoid}
+
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes ping{0%{opacity:.9;transform:scale(.6)}100%{opacity:0;transform:scale(1.5)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes sh{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.routepath{stroke-dashoffset:0}}
+</style>
+</head>
+<body>
+<div class="doc">
+  <h1>WarmHandoff: revised direction (light, A + C)</h1>
+  <p class="lead">This draft takes the single warm action colour and the evidence shapes from Lantern, and the route line with shelters as stops from Route, on a light theme. Shelter names, capacities, counts, report times and reporting gaps are real, from DUSIB's report for the night of 16 Dec, filed on 17 Dec. Distances, travel times and referral times are made up until routing is built. Motion: the route draws once when results load, the chosen stop pulses twice, and the bed-hold ring counts down. All of it is switched off when the device asks for reduced motion.</p>
+
+  <div class="swatches">
+    <div class="sw"><i style="background:#f2f4f7;border-bottom:1px solid #d9dee6"></i><span>Fog #F2F4F7<br>page</span></div>
+    <div class="sw"><i style="background:#1a2238"></i><span>Ink #1A2238<br>text, 14.3:1</span></div>
+    <div class="sw"><i style="background:#2a55a5"></i><span>Route #2A55A5<br>journey, links, focus</span></div>
+    <div class="sw"><i style="background:#f0a830"></i><span>Lamp #F0A830<br>next action only</span></div>
+    <div class="sw"><i style="background:#1d7a52"></i><span>Reported #1D7A52<br>filled circle</span></div>
+    <div class="sw"><i style="background:#9a600e"></i><span>Earlier only #9A600E<br>ring</span></div>
+    <div class="sw"><i style="background:#6a4fb6"></i><span>No evidence #6A4FB6<br>dashed diamond</span></div>
+    <div class="sw"><i style="background:#b42318"></i><span>Over capacity #B42318<br>barred circle</span></div>
+  </div>
+
+  <!-- ============ DESKTOP ============ -->
+  <section class="block">
+    <h2>Desktop: volunteer choosing a shelter</h2>
+    <p>The left column reads top to bottom like a route: what we know about the person, the verdict, then shelters as stops in ranked order. The map draws the road route to the chosen stop. The city summary always shows how much of the data is missing.</p>
+    <p class="cap">1100 × 740, results just loaded</p>
+    <div class="desk">
+      <div class="bar">
+        <div class="logo"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 3 L23 11 V23 H3 V11 Z" fill="none" stroke="#1a2238" stroke-width="2.4" stroke-linejoin="round"/><circle cx="13" cy="15" r="3.4" fill="#f0a830"/></svg>WarmHandoff</div>
+        <div class="fresh"><span class="ev a"><i></i></span><span>Counts for the night of <b>16 Dec</b>, filed 17 Dec 07:22 to 13:05</span></div>
+        <div class="right"><span class="pill">Team North-2, volunteer</span><span class="pill sim">Demo workspace</span></div>
+      </div>
+      <div class="vol">
+        <div class="left">
+          <h3>Where to take her tonight</h3>
+          <p class="sub">Pickup near Kashmere Gate, rounded to 100 m, at 01:10</p>
+          <div class="chips"><span class="chip on">Woman</span><span class="chip on">With 1 child</span><span class="chip">Wheelchair</span><span class="chip">Needs de-addiction</span><span class="chip">Edit details</span></div>
+          <div class="verdict"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#1d7a52"/><path d="M5.5 10.5l3 3 6-6.5" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg><div><strong>Recommended, call to confirm first.</strong> One shelter for women reported last night with beds free. Children are not mentioned in its label.</div></div>
+          <ol class="stops">
+            <li class="stop pick">
+              <span class="ev a"><i></i>Reported last night</span>
+              <div class="eta">18<small>min by road</small></div>
+              <h4>Community Hall, Regharpura,<br>Karol Bagh (Ladies Shelter)</h4>
+              <div class="meta"><span><strong>13 of 110</strong> beds used</span><span>Filed 17 Dec, 11:14</span></div>
+              <div class="bar-meter" aria-hidden="true"><span style="width:12%"></span></div>
+              <div class="acts"><button class="btn btn-primary">Request a bed</button><button class="btn btn-quiet">Why this one?</button></div>
+            </li>
+            <li class="stop">
+              <span class="ev c"><i></i>No reports in 7 nights</span>
+              <div class="eta">12<small>min by road</small></div>
+              <h4>Kabir Basti near Subzi Mandi<br>Police Station (Women)</h4>
+              <div class="meta"><span>Capacity 100</span><span>Can't tell if it's open. Call first.</span></div>
+            </li>
+          </ol>
+          <p class="aside">Set aside: Parda Bagh (de-addiction only) and general shelters that don't say whether they take women. <a href="#">Show 2 groups</a></p>
+        </div>
+        <div class="map">
+          <svg class="base" viewBox="0 0 630 622" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Map: route from Kashmere Gate pickup to Regharpura shelter">
+            <rect width="630" height="622" fill="#eef2f6"/>
+            <g fill="#e3e9f0"><rect x="40" y="60" width="150" height="110" rx="6"/><rect x="220" y="40" width="120" height="90" rx="6"/><rect x="60" y="250" width="130" height="140" rx="6"/><rect x="230" y="330" width="140" height="120" rx="6"/><rect x="80" y="450" width="170" height="120" rx="6"/></g>
+            <path d="M470 0 C 452 90, 500 170, 478 250 S 430 400, 470 490 S 515 590, 498 622" stroke="#cfe0f2" stroke-width="34" fill="none"/>
+            <g stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round"><path d="M0 200 L630 236"/><path d="M0 420 L630 392"/><path d="M210 0 L246 622"/><path d="M380 0 L352 622"/></g>
+            <g stroke="#d5dce5" stroke-width="1" fill="none"><path d="M0 195 L630 231 M0 205 L630 241"/></g>
+            <path class="routepath" d="M405 214 C 360 220, 300 228, 258 240 S 196 262, 168 288" stroke="#2a55a5" stroke-width="5" fill="none" stroke-linecap="round"/>
+            <g>
+              <circle cx="300" cy="300" r="6" fill="#1d7a52"/><circle cx="252" cy="372" r="6" fill="#1d7a52"/><circle cx="120" cy="150" r="6" fill="#1d7a52"/>
+              <circle cx="330" cy="170" r="6" fill="none" stroke="#9a600e" stroke-width="2.5"/><circle cx="150" cy="420" r="6" fill="none" stroke="#9a600e" stroke-width="2.5"/>
+              <rect x="356" y="126" width="10" height="10" fill="#fff" stroke="#6a4fb6" stroke-width="2" stroke-dasharray="3 2" transform="rotate(45 361 131)"/>
+              <rect x="190" y="512" width="10" height="10" fill="#fff" stroke="#6a4fb6" stroke-width="2" stroke-dasharray="3 2" transform="rotate(45 195 517)"/>
+              <circle cx="420" cy="320" r="7" fill="#b42318"/><path d="M415 320h10" stroke="#fff" stroke-width="2"/>
+              <circle cx="405" cy="214" r="10" fill="#fff" stroke="#1a2238" stroke-width="3"/><circle cx="405" cy="214" r="3.5" fill="#1a2238"/>
+              <circle cx="168" cy="288" r="16" fill="#f0a830" opacity=".35"/><circle cx="168" cy="288" r="9" fill="#1d7a52" stroke="#fff" stroke-width="3"/>
+            </g>
+            <g font-family="Atkinson Hyperlegible Next, sans-serif" font-size="13" font-weight="700" fill="#1a2238"><text x="420" y="208">Pickup</text><text x="96" y="316">Regharpura</text><text x="434" y="324" fill="#b42318">Delhi Gate 66 / 50</text></g>
+          </svg>
+          <div class="card citycard">
+            <div class="row"><div><div class="n">38%</div><p>beds used last night</p></div><div><div class="n" style="color:#4b5565">240<span style="font-size:18px"> of 382</span></div><p>shelters reported</p></div></div>
+            <div class="cov" aria-label="Capacity coverage: 73% reported, 27% unknown"><span style="width:73.3%;background:var(--route)"></span><span style="width:26.7%;background:repeating-linear-gradient(45deg,#e8ecf1 0 5px,#d3d9e2 5px 10px)"></span></div>
+            <p>The shelters that reported hold 73% of all beds. We don't know about the other 142, so they are not counted as free. Tents that reported were 96% full.</p>
+          </div>
+          <div class="card zoom"><b>+</b><b>−</b></div>
+          <div class="card legend"><span class="ev a"><i></i>Reported last night</span><span class="ev b"><i></i>Earlier reports only</span><span class="ev c"><i></i>No reports in 7 nights</span><span class="ev x"><i></i>Over capacity recently</span></div>
+          <span class="attr">Map data attribution shown here (Amazon Location)</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ MOBILE ============ -->
+  <section class="block">
+    <h2>Mobile: the four core screens</h2>
+    <p>One thumb, one primary action pinned to the bottom. The same shapes and colours as desktop. The public city view needs no sign-in.</p>
+    <div class="phones">
+      <div><p class="cap">Public city view</p>
+      <div class="phone">
+        <div class="ph-bar"><div class="logo"><svg width="22" height="22" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 3 L23 11 V23 H3 V11 Z" fill="none" stroke="#1a2238" stroke-width="2.4" stroke-linejoin="round"/><circle cx="13" cy="15" r="3.4" fill="#f0a830"/></svg>WarmHandoff</div></div>
+        <div class="ph-body">
+          <h3>Delhi's night shelters, last night</h3>
+          <p class="sub">Night of 16 Dec. Filed the next morning, 07:22 to 13:05.</p>
+          <div class="mini-map"><svg viewBox="0 0 300 120" width="100%" height="100%" aria-hidden="true"><path d="M220 0 C 210 40, 240 70, 225 120" stroke="#cfe0f2" stroke-width="16" fill="none"/><g><circle cx="80" cy="40" r="4" fill="#1d7a52"/><circle cx="120" cy="70" r="4" fill="#1d7a52"/><circle cx="160" cy="50" r="4" fill="#1d7a52"/><circle cx="60" cy="90" r="4" fill="none" stroke="#9a600e" stroke-width="2"/><rect x="185" y="80" width="7" height="7" fill="#fff" stroke="#6a4fb6" stroke-width="1.6" stroke-dasharray="2 1.5" transform="rotate(45 188 83)"/><circle cx="140" cy="30" r="5" fill="#b42318"/></g></svg></div>
+          <div class="citycard" style="position:static;padding:0">
+            <div class="row" style="display:flex;gap:20px"><div><div class="n" style="font-size:28px;font-weight:800">38%</div><p style="font-size:13px;color:var(--slate)">beds used</p></div><div><div class="n" style="font-size:28px;font-weight:800;color:#4b5565">240/382</div><p style="font-size:13px;color:var(--slate)">reported</p></div></div>
+          </div>
+          <div class="typebar">
+            <div class="trow"><span>Tents</span><span class="track"><span class="hot" style="width:96%"></span></span><b>96%</b></div>
+            <div class="trow"><span>Porta cabins</span><span class="track"><span style="width:38%"></span></span><b>38%</b></div>
+            <div class="trow"><span>Buildings</span><span class="track"><span style="width:28%"></span></span><b>28%</b></div>
+            <div class="trow"><span>Special drive</span><span class="track"><span style="width:37%"></span></span><b>37%</b></div>
+          </div>
+          <p class="note-s">Among shelters that reported. 99 shelters sent no night count all week; they're shown as unknown, never as free.</p>
+        </div>
+        <div class="ph-foot"><button class="btn btn-primary full">I'm helping someone now</button></div>
+      </div></div>
+
+      <div><p class="cap">Results: not enough evidence</p>
+      <div class="phone">
+        <div class="ph-bar"><div class="logo" style="font-size:16px">Where to take her</div><span class="pill sim" style="margin-left:auto">Demo</span></div>
+        <div class="ph-body">
+          <p class="sub" style="margin:0 0 12px">Near Munirka, woman, 00:40</p>
+          <div class="verdict abst"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12" fill="none" stroke="#6a4fb6" stroke-width="2.2" stroke-dasharray="3 2" transform="rotate(45 10 10)"/></svg><div><strong>We can't recommend one yet.</strong> Neither nearby shelter for women reported last night. Call one to check, or call the DUSIB control room.</div></div>
+          <ol class="stops">
+            <li class="stop"><span class="ev b"><i></i>Earlier reports only</span><div class="eta">4<small>min</small></div><h4>Munirka near Masjid,<br>R. K. Puram (Ladies)</h4><div class="meta"><span><strong>16 of 50</strong> on 15 Dec</span></div><div class="acts"><button class="btn btn-quiet">Ask to confirm</button></div></li>
+            <li class="stop"><span class="ev b"><i></i>Earlier reports only</span><div class="eta">4<small>min</small></div><h4>Munirka (Family)</h4><div class="meta"><span><strong>20 of 50</strong> on 15 Dec</span><span>Single women not mentioned</span></div></li>
+          </ol>
+        </div>
+        <div class="ph-foot"><button class="btn btn-quiet full">Call DUSIB control room</button></div>
+      </div></div>
+
+      <div><p class="cap">Referral: fallback, then on the way</p>
+      <div class="phone">
+        <div class="ph-bar"><div class="logo" style="font-size:16px">Referral WH-0412</div><span class="pill sim" style="margin-left:auto">Demo</span></div>
+        <div class="ph-body">
+          <h3>On the way to Regharpura</h3>
+          <div class="hold"><svg class="ring" viewBox="0 0 56 56" aria-hidden="true"><circle class="bg" cx="28" cy="28" r="25"/><circle class="fg" cx="28" cy="28" r="25"/></svg><div><b>13:04 left</b><span>Bed held for you until 01:52</span></div></div>
+          <ol class="journey">
+            <li class="x">Asked Kabir Basti (Women)<time>01:12, held until 01:27</time></li>
+            <li class="x"><span>No answer, hold released</span><time>01:27, checked automatically</time></li>
+            <li class="ok">You chose the next stop: Regharpura<time>01:27</time></li>
+            <li class="ok">Bed confirmed by caretaker (simulated)<time>01:31</time></li>
+            <li class="now"><strong>Travelling now</strong><time>about 18 min by road</time></li>
+            <li class="next">Arrived</li>
+          </ol>
+        </div>
+        <div class="ph-foot"><button class="btn btn-danger" style="flex:0 0 auto">Cancel</button><button class="btn btn-primary" style="flex:1">Mark arrived</button></div>
+      </div></div>
+
+      <div><p class="cap">Caretaker (simulated)</p>
+      <div class="phone">
+        <div class="ph-bar"><div class="logo" style="font-size:16px">Regharpura shelter</div><span class="pill" style="margin-left:auto">Caretaker</span></div>
+        <div class="ph-body">
+          <div class="simbanner"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="none" stroke="#6a4fb6" stroke-width="1.8" stroke-dasharray="3 2"/><path d="M9 5v5M9 12.5v.5" stroke="#6a4fb6" stroke-width="2" stroke-linecap="round"/></svg><div><strong>Simulated caretaker.</strong> In real use DUSIB staff would answer here. Your tap runs the real backend: the hold, the timeout and the fallback.</div></div>
+          <div class="incoming">
+            <span class="ev a"><i></i>New request</span>
+            <dl><dt>Who</dt><dd>Woman with 1 child</dd><dt>From</dt><dd>Team North-2</dd><dt>Arrives</dt><dd>in about 18 min</dd></dl>
+          </div>
+          <div class="hold"><svg class="ring" viewBox="0 0 56 56" aria-hidden="true" style="--p:.78"><circle class="bg" cx="28" cy="28" r="25"/><circle class="fg" cx="28" cy="28" r="25"/></svg><div><b>11:42</b><span>to answer before the request moves on</span></div></div>
+          <div class="stack"><button class="btn btn-primary full">Confirm a bed</button><button class="btn btn-quiet full">We're full</button><button class="btn btn-quiet full">Can't take her, give a reason</button></div>
+        </div>
+        <div class="ph-foot" style="justify-content:center;align-items:center;font-size:12.5px;color:var(--slate)">No names or phone numbers are stored.</div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- ============ STATES ============ -->
+  <section class="block">
+    <h2>Interaction states</h2>
+    <p>Each control has visible hover, keyboard-focus, disabled and busy states. Errors say what happened and what to do next.</p>
+    <div class="states">
+      <div class="col"><h5>Primary action</h5><button class="btn btn-primary">Request a bed</button><button class="btn btn-primary hover">Hover</button><button class="btn btn-primary focus">Keyboard focus</button><button class="btn btn-primary"><span class="spin"></span>Holding a bed…</button><button class="btn dis" disabled>Already requested</button></div>
+      <div class="col"><h5>Evidence labels</h5><span class="ev a"><i></i>Reported last night</span><span class="ev b"><i></i>Earlier reports only</span><span class="ev c"><i></i>No reports in 7 nights</span><span class="ev x"><i></i>Over capacity recently</span><span class="ev c"><i></i>Suitability not stated</span></div>
+      <div class="col"><h5>Feedback</h5><div class="toast"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#1d7a52"/><path d="M4.5 8.3l2.3 2.3 4.6-5" stroke="#fff" stroke-width="2" fill="none"/></svg>Bed held until 01:27</div><div class="toast err">Someone else just took the last bed here. Choose the next stop.</div><div class="toast err">Couldn't reach the server. Your request is saved and will retry.</div></div>
+      <div class="col"><h5>Loading and stale data</h5><div class="skel" style="width:80%"></div><div class="skel" style="width:60%"></div><div class="skel" style="width:70%"></div><div class="verdict abst" style="margin:6px 0 0;font-size:13.5px"><div><strong>Today's report hasn't arrived.</strong> Showing the 16 Dec counts, checked 3 hours ago.</div></div></div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>What changed from the first round</h2>
+    <ul class="notes">
+      <li>A light theme. Fog background, white surfaces and navy ink instead of indigo night.</li>
+      <li>Kept from Lantern: one warm amber used only for the next action, the evidence shapes, and Atkinson Hyperlegible for reading in poor conditions.</li>
+      <li>Kept from Route: the blue route line, shelters as stops, and the referral drawn as a journey.</li>
+      <li>No neon, no gradient washes, no all-caps labels. Every border marks something real: the chosen stop, the simulated role, or missing data.</li>
+      <li>Missing data gets its own hatched pattern in the coverage bar, so "unknown" never looks like "free".</li>
+      <li>Motion is limited to the route drawing once, the chosen stop pulsing twice and the hold ring counting down. It's off when reduced motion is set.</li>
+      <li>Contrast: ink on fog is 14.3:1 and ink on amber is 7.8:1. Status colours on white are all above 4.5:1.</li>
+      <li>Still to verify before the build: Amazon Location map style and attribution text, and the real road times.</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>
