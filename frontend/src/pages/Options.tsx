@@ -71,6 +71,9 @@ export default function OptionsPage() {
     if (expired) return searchAgain();
     if (needsConfirm && !confirmed) {
       setErr("Tick the box once the shelter has confirmed it suits everyone in the group.");
+      const box = document.getElementById("confirm-group");
+      box?.scrollIntoView({ behavior: "smooth", block: "center" });
+      box?.focus({ preventScroll: true });
       return;
     }
     setBusy(true);
@@ -102,7 +105,7 @@ export default function OptionsPage() {
       : d.outcome === "abstain"
         ? `Ask ${shortName(chosen.name)} to confirm`
         : `Request a place at #${chosen.rank}`;
-  const blocked = busy || (!expired && needsConfirm && !confirmed);
+  const blocked = busy;
 
   return (
     <div className="l-options">
@@ -175,7 +178,7 @@ export default function OptionsPage() {
                 ))}
               </ul>
               <label className="check">
-                <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+                <input id="confirm-group" type="checkbox" checked={confirmed} onChange={(e) => { setConfirmed(e.target.checked); if (e.target.checked) setErr(null); }} />
                 <span>I called and the shelter confirmed it takes everyone in this group ({d.intake.group_size} {d.intake.group_size === 1 ? "person" : "people"}).</span>
               </label>
             </div>

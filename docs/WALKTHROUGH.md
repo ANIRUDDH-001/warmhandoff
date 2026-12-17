@@ -50,6 +50,10 @@ The app reports occupancy **only among shelters that reported** (e.g. 38% = 5,83
    - **Recommend**: #1 is tier A with room and suits everyone.
    - **Confirm first**: #1 is tier A with room, but someone's suitability is unknown. Shown in amber.
    - **Abstain**: no suitable shelter reported room on the latest night. The app says so plainly and lists shelters worth calling.
+6. **Saved decision.** The server stores the options it just worked out (a `DEC#` item, 15 minutes, same workspace) and returns a `decision_id`.
+   - A referral is created from `decision_id` + the chosen option's position, never from option data sent by the browser. A forged or edited option list cannot become a referral.
+   - After 15 minutes the decision expires and the app asks the volunteer to search again with the latest data.
+   - The intake has no free-text field (D-30): only categories, needs and a rounded pickup point.
 
 ## 4. The handoff (referrals)
 
@@ -63,13 +67,23 @@ REQUESTED ──hold──> HELD ──arrived──> ARRIVED
     └─cancel────> CANCELLED ┘
 ```
 
-- **Holds cannot oversell.** A hold decrements the shelter's free places inside a DynamoDB transaction, with a condition that free places are at least the group size. The live race test (`scripts/race_test.py`) sends 8 parallel holds for 3 places: exactly 3 succeed and 5 are refused.
+- **Unknown suitability needs a call first.** If the chosen shelter's listing doesn't say whether it takes someone in the group, the volunteer must tick "I called and the shelter confirmed…". The server refuses the request (`confirm_suitability`) without it, on create, on fallback to the next option, and again on hold. The confirmation is stored in the audit event and shown to the caretaker.
+- **One place count per shelter.** Each shelter has one pool per workspace: `free` (empty beds, including ones held for WarmHandoff), `held`, `available = free − held`, and a `version`.
+  - The caretaker sets `free` once; every request card for that shelter shows the same numbers.
+  - A save sends the version it was shown. If a hold or another save happened in between, it is refused (`pool_changed`) and the card reloads. `free` can never be set below what is held (`below_held`).
+  - Earlier, saving the count from a second card could silently re-open beds a first card had just held. Regression test: `test_stale_place_count_cannot_reopen_a_held_place`.
+- **Holds cannot oversell.** A hold moves places from `available` to `held` in a DynamoDB transaction with the condition `available ≥ group size`. Arrival removes them from both `held` and `free`; cancel, decline or expiry returns them to `available`.
+- **Live race tests** (`scripts/race_test.py`, run against production 17 Dec):
+  - 20 parallel creates with one idempotency key → 1 referral.
+  - 8 parallel holds for 3 places → 3 held, 5 refused.
+  - A stale place count re-sent after the holds → refused (`pool_changed`).
+  - After cancelling everything the pool is back to 3 free, 0 held.
 - **Timeouts.**
   - Every open state has an `expires_at`. Every read and write checks it, so a late reply is refused even if no job has run yet (lazy expiry).
   - A one-time EventBridge Scheduler schedule also fires the expiry Lambda as a backstop, and deletes itself afterwards.
   - DynamoDB TTL only cleans up old items after 3 days.
 - **Arriving after the hold ends.** If the trip is longer than the hold, the referral page warns about it and offers "Ask for 15 more minutes".
-- **Retries are safe.** `POST /referrals` takes an `idempotency-key`, so a retried request never creates a second referral.
+- **Retries are safe.** `POST /referrals` needs an `idempotency-key`. The key is written in the same transaction as the referral (condition: key not seen), so two simultaneous retries cannot both create one; the loser gets the existing referral back. Under a cold burst the account's 10-way Lambda limit can return 503; the app retries those with the same key.
 - **Audit.** Every transition appends an event: who did it, when, and `simulated: true` for anything done in the shelter view. The journey timeline is drawn from these events.
 
 ## 5. Sessions and isolation

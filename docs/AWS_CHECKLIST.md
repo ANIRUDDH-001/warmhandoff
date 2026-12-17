@@ -15,7 +15,7 @@ Checked 17 Dec 2026 with profile `winterhacks`, region ap-southeast-2. ✅ verif
 | Amazon Location route matrix | ✅ | Works (3.4 km / 427 s test). Quota 100 req/s. Billed per origin×destination |
 | Amazon Location storage terms | ⚠️ | Long-term storage requires `IntendedUse="Storage"` (geo-places SDK; higher price tier) |
 | Amazon Location free allowance | ⚠️ | 3 months: 20k geocodes, 10k routes, 500k tiles per month (pricing page) |
-| Amazon Location map tiles + attribution on Vercel | ✅ | Key restricted to GetTile/GetStaticMap + localhost/`*.vercel.app` referrers; "© AWS, HERE" shown uncollapsed |
+| Amazon Location map tiles + attribution on Vercel | ✅ | Key restricted to GetTile/GetStaticMap + localhost/`*.vercel.app` referrers; "© AWS, HERE" shown uncollapsed. Tiles 403 without a Referer (D-34); app now shows a notice instead of a blank map (D-38) |
 | Bedrock | ⚠️ | Models listed but invocation "Operation not allowed" / NOT_AUTHORIZED. Support case 179749780900570 open (17 Dec) |
 | AWS Budgets | ✅ | `warmhandoff-monthly` created: $50 limit, alerts at 10/40/100% actual, credits excluded, to team leader's email |
 | Log retention | ✅ | 3 days on every log group in the SAM template |
@@ -23,4 +23,6 @@ Checked 17 Dec 2026 with profile `winterhacks`, region ap-southeast-2. ✅ verif
 | Teardown | ⏳ | `scripts/teardown.ps1`: empty buckets, `sam delete`, delete schedules |
 | Vercel Hobby | ✅ | Project `warmhandoff` live at https://warmhandoff.vercel.app (root `frontend`, Vite) |
 | GitHub | ✅ | Private repo ANIRUDDH-001/warmhandoff; to be made public before submission |
-| Live race test | ✅ | `scripts/race_test.py`: 8 parallel holds for 3 places → 3 held, 5 refused (17 Dec) |
+| Live race test | ✅ | `scripts/race_test.py` (17 Dec, after D-35/D-36): 20 same-key creates → 1 referral; 8 parallel holds for 3 places → 3 held, 5 refused; stale place count → 409 `pool_changed`; pool back to 3/0 after cancel |
+| Deployed end-to-end flow | ✅ | Playwright on warmhandoff.vercel.app: desktop Chromium (man → request → caretaker saves 4 beds → hold → HELD) and mobile WebKit (transgender person → confirm box required → tick → request → hold) |
+| Map failure fallback | ✅ | Referer stripped: Chromium and WebKit show the "Map unavailable" notice, list still works; with Referer: tiles 200 |
