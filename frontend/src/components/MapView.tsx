@@ -110,6 +110,7 @@ export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumb
     if (dots?.length && !fitted.current) {
       fitted.current = true;
       const b = dots.reduce((acc, d) => acc.extend([d.lng, d.lat]), new maplibregl.LngLatBounds([dots[0].lng, dots[0].lat], [dots[0].lng, dots[0].lat]));
+      m.resize();
       m.fitBounds(b, { padding: 30, duration: 0 });
     }
   }, [ready, dots]);
@@ -141,6 +142,7 @@ export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumb
       markers.current.push(new maplibregl.Marker({ element: e }).setLngLat([n.lng, n.lat]).addTo(m));
       pts.push([n.lng, n.lat]);
     }
+    m.resize();
     if (fit && pts.length > 1) {
       const b = pts.reduce((acc, p) => acc.extend(p), new maplibregl.LngLatBounds(pts[0], pts[0]));
       m.fitBounds(b, { padding: 60, maxZoom: 14, duration: 600 });

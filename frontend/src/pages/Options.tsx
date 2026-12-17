@@ -188,7 +188,7 @@ function OptionCard({ o, picked, onPick, cardRef, groupSize }: { o: Option; pick
         {minutes(o.travel.seconds)}
         <small>{km(o.travel.meters)}{o.travel.source === "estimate" ? " · est." : ""}</small>
       </div>
-      <Evidence tier={e.tier} over={e.over_capacity_recently && e.tier !== "C"} />
+      <Evidence tier={e.tier} />
       <h3>{shortName(o.name)}</h3>
       <p className="meta">
         {typeName[o.type]} · <strong>{o.capacity}</strong> places · code {o.code}
@@ -212,6 +212,9 @@ function OptionCard({ o, picked, onPick, cardRef, groupSize }: { o: Option; pick
             {c.reason}
           </Fact>
         ))}
+        {e.over_capacity_recently && (
+          <div className="fact"><Icon name="warn" color="var(--over)" /><span>Reported more people than places on a recent night. It may fill up.</span></div>
+        )}
         {longTrip && (
           <div className="fact confirm"><Icon name="clock" color="var(--amber-deep)" /><span>The trip takes longer than a usual 30-minute hold. Ask for a longer hold when you call.</span></div>
         )}
