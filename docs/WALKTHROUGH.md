@@ -139,6 +139,11 @@ Spending controls: the free plan with credits, an AWS Budgets alert, throttling,
   - Replays 6 past nights at 23:00 IST using only report cells filed by then. `tests/test_replay.py` rewrites every later cell and checks that no pick changes, so the future cannot leak in.
   - Each pick is scored by that night's own report: spare beds, full, or no report. A report is not an admission, so "spare beds" never means "would have been accepted".
   - Compares the ranking with three simple baselines, and a candidate change on separate dev and test nights, using rules fixed in code before the test run.
-  - `eval/labelling/`: two blind booklets (A for Aniruddh, B for Prachi; 25 cases each, 10 shared). `replay.py score` compares the human choices with the app's.
+- **Reference evaluation** (`backend/eval/reference_eval.py`, results in `docs/REFERENCE_EVAL.md`):
+  - `eval/reference.py` is a second implementation of the suitability, room and outcome rules, written from the design spec. It never imports production's suitability code, so production is not used as its own answer key. Where the spec is open it accepts a set of answers instead of guessing one.
+  - `eval/golden_suitability.csv` holds expected verdicts written by hand from real DUSIB names and invented adversarial ones (for example "Ladies Park Road (Men)").
+  - Every disagreement is classed: *unsafe* (production says suits without evidence), *excludes* (hides a usable shelter), *conservative* (asks to confirm what the spec settles).
+  - `tests/test_reference.py` and `tests/test_boundaries.py` hold the golden checks and hand-written edge cases (exactly full, filed at the cut-off, 12 km, missing capacity or coordinates, ties).
+  - Limitation: the same builder wrote both implementations and the golden table, so a shared misreading of the spec would not be caught.
 - CI (`.github/workflows/ci.yml`): gitleaks, backend tests, frontend type-check, tests and build. The pre-commit hook runs gitleaks and the tests before every commit.
 - Live checks against the deployed stack: `scripts/race_test.py` (concurrency) and the Playwright scripts in `scripts/e2e/` (referral flow on desktop and mobile, error and offline states, map fallback with the Referer stripped). Results are in `docs/AWS_CHECKLIST.md`.

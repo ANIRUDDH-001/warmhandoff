@@ -27,6 +27,11 @@ Inject snapshots with missing nights, all-missing shelters, very old reports, an
 - Data: two fetches of the 17 Dec page, frozen in `backend/eval/data/` (7 nights). Small sample, reported as such.
 - Results: `docs/RESULTS.md`, regenerated with `uv run python eval/replay.py run` from `backend/`.
 
+## 4b. Reference evaluation (replaces manual labelling, D-42)
+- Independent reference implementation of suitability, room and outcome rules from the spec (`backend/eval/reference.py`); no production suitability code imported.
+- Hand-written golden table of real and adversarial names (`backend/eval/golden_suitability.csv`); boundary tests (`backend/tests/test_boundaries.py`).
+- Differential run over all shelters × group types and all replay cases, plus invariants on every production decision. Results and limitations: `docs/REFERENCE_EVAL.md`.
+
 ## 5. Concurrent claims
 Parallel test: 50 concurrent hold requests on a shelter with capacity for 3 → exactly 3 succeed; idempotent replays return the same result; expired holds are not counted (explicit `expires_at` check).
 

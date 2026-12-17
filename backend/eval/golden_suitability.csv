@@ -1,0 +1,66 @@
+name,group,acceptable,why
+"Community Hall, Regharpura, Karol Bagh (Ladies Shelter)",woman,yes,"Ladies Shelter is an explicit women's label"
+"Community Hall, Regharpura, Karol Bagh (Ladies Shelter)",man,no,women-only
+"Community Hall, Regharpura, Karol Bagh (Ladies Shelter)",woman+child,unknown,"women-only; children allowed is not stated"
+"Community Hall, Regharpura, Karol Bagh (Ladies Shelter)",transgender,unknown|no,no label speaks to transgender people
+"Community Hall, Regharpura, Karol Bagh (Ladies Shelter)",woman:wheelchair,unknown,no handicapped label
+"Kabir Basti near Subzi Mandi Police Station (Women) (Rangshala near NS Code 20)",woman,yes,(Women)
+"Kabir Basti near Subzi Mandi Police Station (Women) (Rangshala near NS Code 20)",man,no,(Women)
+"Bangla Sahib for Male",man,yes,for Male
+"Bangla Sahib for Male",woman,no,men-only
+"Jama Masjid (ii) Male",man,yes,trailing Male tag
+"Jama Masjid (ii) Male",woman,no,men-only
+"Anand Vihar -2 (Female)",woman,yes,(Female)
+"Anand Vihar -2 (Female)",man,no,"Female, not Male"
+"Jama Masjid ( iii ) Family",woman+child,yes,(Family)
+"Jama Masjid ( iii ) Family",man+woman+child,yes,a family group at a family shelter
+"Jama Masjid ( iii ) Family",man,no|unknown,a lone man at a family shelter
+"Munirka (Family) (Adjoining NS Code No. 94 & 220)",woman+child,yes,(Family)
+"Lady Hardinge Hospital near Gate No.1 (Tent-1) (3 Tents)",woman,unknown,"Lady Hardinge is a place name, not a label"
+"Lady Hardinge Hospital near Gate No.1 (Tent-1) (3 Tents)",man,yes,"spec 5.2: men are eligible unless women- or family-only"
+"Badarpur near Girl School (NTPC) (2 Tents)",woman,unknown,Girl School is a place
+"Badarpur near Girl School (NTPC) (2 Tents)",man,yes,unlabelled
+"Yamuna Bazar Old Bridge",man,yes,unlabelled
+"Yamuna Bazar Old Bridge",woman,unknown,D-15
+"Yamuna Bazar Old Bridge",transgender,unknown,no label
+"Yamuna Bazar Old Bridge",man:wheelchair,unknown,no handicapped label
+"Yamuna Bazar Old Bridge",2men,yes,unlabelled
+"Kotla Mubarakpur, Ground Floor, De-addiction (Men)",man:deaddiction,yes,de-addiction shelter for men
+"Kotla Mubarakpur, Ground Floor, De-addiction (Men)",man:wheelchair,no|unknown,"ground floor is not access evidence; de-addiction unit"
+"Kotla Mubarakpur, Ground Floor, De-addiction (Men)",man,no|unknown,a de-addiction unit is not a general bed
+"Kotla Mubarakpur, Ground Floor, De-addiction (Men)",woman,no,men-only
+"Kotla Mubrakpur, First Floor (Drug addicts)",man:deaddiction,yes,"drug addicts unit; men eligible when unlabelled"
+"Kotla Mubrakpur, First Floor (Drug addicts)",woman:deaddiction,unknown,no women's label
+"Community center Parda Bagh (IInd Floor) Drug Addicts (Women)",woman:deaddiction,yes,de-addiction for women
+"Community center Parda Bagh (IInd Floor) Drug Addicts (Women)",woman,no|unknown,a de-addiction unit is not a general bed
+"Community center Parda Bagh (IInd Floor) Drug Addicts (Women)",man:deaddiction,no,women-only
+"Sarai Kale Khan in Parking, Double Storey at Ground Floor (Recovery Shelter)",man,no|unknown,a recovery shelter is not a general bed
+"Sarai Kale Khan in Parking, Double Storey at Ground Floor (Recovery Shelter)",woman,no|unknown,a recovery shelter is not a general bed
+"Delhi Gate (GF)-Handicapped, (FF & SF)-Children Drug Rehabilitation Centre",man:wheelchair,yes|unknown,"ground floor labelled Handicapped; mixed building"
+"Kali Mandir, Sector - 3 Rohini for Men",man,yes,for Men
+"Kali Mandir, Sector - 3 Rohini for Men",woman,no,men-only
+"Dwarka, Sector-3, Phase-III, Third Floor (Family) (Open on 16-03-2021)",woman+child,yes,(Family)
+"Dwarka, Sector-3, Phase-III, Third Floor (Family) (Open on 16-03-2021)",man:wheelchair,no|unknown,lone man at a family shelter; third floor
+"Pushta Usmanpur Opp. Jag Pravesh Hospital (Women)",woman,yes,(Women)
+"IHBAS Mental Hospital-1 near GTB Hospital (2 Tents)",man,yes,unlabelled
+"IHBAS Mental Hospital-1 near GTB Hospital (2 Tents)",woman,unknown,unlabelled
+"Kamaleshwar Road Shelter",man,yes,"adversarial: 'male' inside a place name"
+"Kamaleshwar Road Shelter",woman,unknown,"adversarial: 'male' inside a place name"
+"Malviya Nagar",woman,unknown,adversarial: no label
+"Ladies Park Road (Men)",woman,no,"adversarial: the label is (Men); Ladies Park is a place"
+"Ladies Park Road (Men)",man,yes,adversarial
+"Women's College Road",woman,unknown,adversarial: place name only
+"Community Hall (Mahila)",woman,yes,adversarial: Hindi label for women
+"Community Hall (Mahila)",man,no,adversarial: Hindi label for women
+"Night Shelter (FEMALE)",woman,yes,adversarial: upper case
+"Family Court Gate",woman,unknown,adversarial: Family Court is a place
+"Sector 5 (Men) (Family)",man,yes,adversarial: both labels
+"Sector 5 (Men) (Family)",woman+child,yes,adversarial: both labels
+"Ground Floor Shelter, Okhla",man:wheelchair,unknown,adversarial: a floor is not access evidence
+"Old Delhi (Women & Children)",woman+child,yes|unknown,adversarial: children named with women
+"Rohini (Transgender)",transgender,yes|unknown,adversarial: a label DUSIB does not use today
+"Geeta Colony - Male",man,yes,adversarial: dash-separated tag
+"Geeta Colony - Male",woman,no,adversarial: dash-separated tag
+"Hanuman Mandir (Open on 26-11-2020)",woman,unknown,adversarial: a date in brackets is not a label
+"Bangla Sahib for Male",man:deaddiction,unknown,"spec 5.2: support not labelled, so eligible-unknown"
+"Jama Masjid ( iii ) Family",woman,yes,"spec 5.2: a woman is eligible at a women-only or family shelter"

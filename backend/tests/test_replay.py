@@ -72,15 +72,6 @@ def test_baselines_share_the_candidate_set_and_never_pick_unsuitable():
         assert all(len(v) <= rp.TOP for v in tops.values())
 
 
-def test_labelling_sheets_still_point_at_the_same_cases():
-    import csv
-    cases, rows = rp.label_set(SHELTERS)
-    chosen = rp.pick_label_cases(cases, rows)
-    for who, idx in rp.SHEETS.items():
-        with (rp.LABELS / f"sheet_{who}.csv").open(encoding="utf-8") as f:
-            assert [r["case_id"] for r in csv.DictReader(f)] == [chosen[i].id for i in idx]
-
-
 def test_dev_and_test_cases_do_not_share_nights_or_pickups():
     dev_n, test_n = rp.split_nights(SHELTERS)
     assert not set(dev_n) & set(test_n)

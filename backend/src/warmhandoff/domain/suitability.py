@@ -59,7 +59,8 @@ class Labels:
 
 
 # Word-boundary matches: "Female" never matches \bmale\b and "Women" never \bmen\b.
-# "Lady Hardinge Hospital" is a place, so "lady" only counts inside brackets.
+# "Lady Hardinge Hospital" is a place, so "lady" only counts inside brackets. Gender and family
+# words are only matched in label positions (see _label_text).
 _WOMEN = re.compile(r"\b(?:women|ladies|female|mahila)\b|\(lady\)", re.I)
 _MEN = re.compile(r"\b(?:men|male|gents)\b", re.I)
 _FAMILY = re.compile(r"\bfamil(?:y|ies)\b", re.I)
@@ -69,11 +70,30 @@ _RECOVERY = re.compile(r"recovery shelter", re.I)
 _MIXED = re.compile(r"\(G\.?F\.?\)\s*-", re.I)
 
 
+_BRACKETED = re.compile(r"\(([^()]*)\)")
+
+
+def _label_text(name: str) -> str:
+    """The parts of a name that say who a shelter is for: bracketed text, "for X" at the end,
+    "X Shelter", and a short tag after the last dash or comma or as the last word. Words inside a
+    place name ("Ladies Park Road", "Women's College Road", "Family Court") are left out."""
+    parts = _BRACKETED.findall(name)
+    outside = re.sub(r"\s+", " ", _BRACKETED.sub(" ", name)).strip()
+    parts += re.findall(r"\bfor\s+([a-z ]+)$", outside, flags=re.I)
+    parts += re.findall(r"\b([a-z]+)\s+shelter\b", outside, flags=re.I)
+    tail = re.split(r"[,\-]", outside)[-1].strip()
+    if len(tail.split()) <= 2:
+        parts.append(tail)
+    parts += re.findall(r"([a-z]+)\s*$", outside, flags=re.I)
+    return " | ".join(parts)
+
+
 def labels_from_name(name: str) -> Labels:
+    tags = _label_text(name)
     return Labels(
-        women=bool(_WOMEN.search(name)),
-        men=bool(_MEN.search(name)),
-        family=bool(_FAMILY.search(name)),
+        women=bool(_WOMEN.search(tags)),
+        men=bool(_MEN.search(tags)),
+        family=bool(_FAMILY.search(tags)),
         deaddiction=bool(_DEADDICTION.search(name)),
         handicapped=bool(_HANDICAPPED.search(name)),
         recovery=bool(_RECOVERY.search(name)),
@@ -125,7 +145,7 @@ def _category_check(cat: Category, lab: Labels, group: list[Person]) -> Check:
         if cat is Category.MAN:
             return Check(subject, Verdict.NO, "Women-only shelter")
         return Check(subject, Verdict.UNKNOWN, ask)
-    if lab.men:
+    if lab.men and not (lab.family and cat is not Category.MAN):  # "(Men) (Family)": family rules for the rest
         if cat is Category.MAN:
             return Check(subject, Verdict.YES, "Men: yes, by DUSIB label")
         if cat in (Category.WOMAN, Category.GIRL):

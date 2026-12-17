@@ -86,6 +86,8 @@ def evidence(s: ShelterFacts, latest: date | None, decision_time: datetime, grou
         return Evidence(Tier.C, None, None, None, False, None)
     last = known[-1]
     tier = Tier.A if latest is not None and last.observed_night >= latest else Tier.B
+    if not s.capacity or s.capacity <= 0:  # missing or zero capacity: room can't be shown, never assumed
+        return Evidence(tier, last.count, last.observed_night, last.reported_at, False, None)
     over = any(n.count > s.capacity for n in known if n.count is not None)
     had_room = (s.capacity - last.count) >= group_size
     return Evidence(tier, last.count, last.observed_night, last.reported_at, over, had_room)

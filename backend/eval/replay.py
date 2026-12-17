@@ -17,7 +17,6 @@ Usage (from backend/):
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import math
 import random
@@ -25,7 +24,7 @@ import statistics
 import sys
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from pathlib import Path
 
 from warmhandoff.domain.ranking import (
@@ -36,7 +35,6 @@ from warmhandoff.domain.suitability import Category, Person, Verdict, assess
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
-LABELS = HERE / "labelling"
 RESULTS = HERE.parent.parent / "docs" / "RESULTS.md"
 SEED = 2026
 TEST_SEED = 2027
@@ -491,126 +489,9 @@ def report(dev: list[Row], test: list[Row], dev_cases: list[Case], test_cases: l
     return "\n".join(L)
 
 
-# ---------- labelling ----------
-
-LABEL_N = 40
-SHEETS = {"A": list(range(0, 15)) + list(range(30, 40)), "B": list(range(15, 30)) + list(range(30, 40))}
-
-
-def pick_label_cases(cases: list[Case], rows: list[Row], seed: int = SEED) -> list[Case]:
-    rng = random.Random(seed + 1)
-    wh = {r.case.id: r for r in rows if r.method == CURRENT and r.top_truth is not None}
-    pool = [c for c in cases if c.id in wh]
-    chosen: list[Case] = []
-    for k, n in (("recommend", 14), ("confirm_first", 13), ("abstain", 13)):
-        group = [c for c in pool if wh[c.id].pick.outcome == k]
-        chosen += rng.sample(group, min(n, len(group)))
-    rest = [c for c in pool if c not in chosen]
-    chosen += rng.sample(rest, LABEL_N - len(chosen))
-    rng.shuffle(chosen)
-    return chosen
-
-
-def case_card(n: int, case: Case, shelters: list[ShelterFacts]) -> str:
-    facts = known_at(shelters, case.cutoff)
-    cands = sorted(candidates(facts, case), key=lambda c: (c.dist_m, c.shelter.code))[:8]
-    lat, lng = case.pickup
-    prev = [case.night - timedelta(days=i) for i in (1, 2, 3)]
-    L = [f"## Case {n:02d} (`{case.id}`)", "",
-         f"- **When:** {case.night:%a %d %b}, 23:00",
-         f"- **Pickup:** {case.place} ({lat:.3f}, {lng:.3f}), [map](https://www.openstreetmap.org/?mlat={lat}&mlon={lng}#map=14/{lat}/{lng})",
-         f"- **Group (fictional):** {case.group_name}", "",
-         "Nearest shelters not ruled out by their DUSIB label, as known at 23:00 (people / places):", "",
-         "| Code | Shelter | Type | km | Label says | " + " | ".join(f"Night of {d:%d %b}" for d in prev) + " |",
-         "|---|---|---|---|---|" + "---|" * len(prev)]
-    for c in cands:
-        su = assess(c.shelter.name, list(case.group))
-        label = "suits" if su.verdict is Verdict.YES else "unknown: " + "; ".join(
-            ch.subject for ch in su.checks if ch.verdict is Verdict.UNKNOWN)
-        cells = []
-        for d in prev:
-            nc = next((x for x in c.shelter.nights if x.observed_night == d), None)
-            cells.append("no report" if nc is None or nc.count is None else f"{nc.count}/{c.shelter.capacity}")
-        L.append(f"| {c.shelter.code} | {c.shelter.name} | {c.shelter.shelter_type} | {c.dist_m / 1000:.1f} | {label} | "
-                 + " | ".join(cells) + " |")
-    return "\n".join(L + [""])
-
-
-def write_labels(shelters: list[ShelterFacts], cases: list[Case], rows: list[Row], force: bool = False) -> list[Path]:
-    chosen = pick_label_cases(cases, rows)
-    LABELS.mkdir(exist_ok=True)
-    written = []
-    for who, idx in SHEETS.items():
-        sheet, book = LABELS / f"sheet_{who}.csv", LABELS / f"cases_{who}.md"
-        if sheet.exists() and not force:
-            raise SystemExit(f"{sheet} exists and may already hold labels. Use --force to overwrite.")
-        mine = [chosen[i] for i in idx]
-        intro = [f"# Labelling booklet {who} ({len(mine)} cases)", "",
-                 "For each case, decide what you would tell a rescue volunteer at 23:00 using **only** the table shown. "
-                 f"Then fill the matching row of `sheet_{who}.csv`:", "",
-                 "- `decision`: `recommend` (go there: it suits everyone and you expect room), "
-                 "`confirm_first` (go there, but call first because its label doesn't say whether it suits someone in the group), "
-                 "or `abstain` (nothing here gives enough evidence; call DUSIB's control room).",
-                 "- `first_choice` / `second_choice`: the shelter codes you would call first and second (blank if none).",
-                 "- `confidence`: 1 (guess) to 3 (sure). `notes`: optional; never any real person's details.", "",
-                 "Counts are people / places on that night. \"No report\" means unknown, not empty. "
-                 "Judge only what is shown; don't look anything up, and don't compare notes with the other labeller until both sheets are done.", ""]
-        book.write_text("\n".join(intro + [case_card(i + 1, c, shelters) for i, c in enumerate(mine)]), encoding="utf-8")
-        with sheet.open("w", newline="", encoding="utf-8") as f:
-            w = csv.writer(f)
-            w.writerow(["n", "case_id", "decision", "first_choice", "second_choice", "confidence", "notes"])
-            for i, c in enumerate(mine):
-                w.writerow([i + 1, c.id, "", "", "", "", ""])
-        written += [book, sheet]
-    return written
-
-
-def score(shelters: list[ShelterFacts], cases: list[Case], rows: list[Row]) -> str:
-    by_id = {c.id: c for c in cases}
-    by_code = {s.code: s for s in shelters}
-    wh = {r.case.id: r for r in rows if r.method == CURRENT}
-    sheets = {}
-    for who in SHEETS:
-        p = LABELS / f"sheet_{who}.csv"
-        if p.exists():
-            with p.open(encoding="utf-8") as f:
-                sheets[who] = {r["case_id"]: r for r in csv.DictReader(f) if r["decision"].strip()}
-    L = ["# Labelling results", ""]
-    if not any(sheets.values()):
-        return "\n".join(L + ["No labels yet."])
-    if all(sheets.get(w) for w in SHEETS):
-        both = sorted(set(sheets["A"]) & set(sheets["B"]))
-        same_dec = sum(sheets["A"][i]["decision"].strip() == sheets["B"][i]["decision"].strip() for i in both)
-        same_first = sum(sheets["A"][i]["first_choice"].strip() == sheets["B"][i]["first_choice"].strip() for i in both)
-        L += [f"Overlap ({len(both)} cases labelled by both): same decision {same_dec}/{len(both)}, "
-              f"same first choice {same_first}/{len(both)}.", ""]
-    agree = total = 0
-    human = Counter()
-    for labels in sheets.values():
-        for cid, lab in labels.items():
-            total += 1
-            agree += lab["decision"].strip() == wh[cid].pick.outcome
-            code = lab["first_choice"].strip()
-            if code in by_code:
-                human[truth(by_code[code], by_id[cid].night, len(by_id[cid].group))] += 1
-    hn = sum(human.values())
-    L += [f"App decision matches the human decision in {agree}/{total} labels.",
-          f"Human first choices, judged by that night's report (not acceptance): spare beds {pct(human['room'], hn)}, "
-          f"full {pct(human['full'], hn)}, did not report {pct(human['silent'], hn)} (n={hn})."]
-    return "\n".join(L)
-
-
-def label_set(shelters: list[ShelterFacts]) -> tuple[list[Case], list[Row]]:
-    """The labelling sheets were drawn from this exact case list (seed 2026, all target nights) using the
-    current ranking's outcomes; keep it stable so sheet case IDs keep pointing at the same cases."""
-    cases = make_cases(shelters)
-    return cases, replay(shelters, cases, {CURRENT: POLICIES[CURRENT]})
-
-
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("cmd", choices=["run", "labels", "score"])
-    ap.add_argument("--force", action="store_true")
+    ap.add_argument("cmd", choices=["run"])
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
     shelters, ids = load()
@@ -625,13 +506,6 @@ def main(argv: list[str] | None = None) -> None:
             adopted, adopt_log = adopt(test, chosen)
         RESULTS.write_text(report(dev, test, dev_cases, test_cases, ids, chosen, sel_log, adopted, adopt_log), encoding="utf-8")
         print(*sel_log, *adopt_log, f"adopted={adopted}", f"wrote {RESULTS}", sep="\n")
-        return
-    cases, rows = label_set(shelters)
-    if a.cmd == "labels":
-        for p in write_labels(shelters, cases, rows, a.force):
-            print("wrote", p)
-    else:
-        print(score(shelters, cases, rows))
 
 
 if __name__ == "__main__":
