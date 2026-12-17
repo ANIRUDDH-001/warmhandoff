@@ -101,6 +101,7 @@ export interface Option {
     had_room: boolean | null;
   };
   travel: { meters: number; seconds: number; source: "road" | "estimate" };
+  approx_location: boolean;
 }
 
 export interface Decision extends SnapshotMeta {
@@ -131,6 +132,7 @@ export interface RefOption {
   eta_s: number | null;
   evidence_tier: string | null;
   suitability: string | null;
+  approx_location?: boolean;
 }
 
 export interface RefEvent {

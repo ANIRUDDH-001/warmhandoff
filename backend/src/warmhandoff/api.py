@@ -224,6 +224,9 @@ def options(body: dict, now: float) -> dict:
     d = decide([_facts(s) for s in snap["shelters"]], group_of(intake), pickup,
                datetime.fromtimestamp(now, timezone.utc), router=router())
     out = decision_json(d)
+    approx = {s["code"] for s in snap["shelters"] if s.get("coord_source") == "geocoded"}
+    for o in out["options"]:
+        o["approx_location"] = o["code"] in approx
     unknown_needs = sorted({n for p in intake["people"] for n in NEEDS if p[n] == "unknown"})
     if "wheelchair" in unknown_needs:
         out["notes"].append("Ask whether anyone needs step-free access before you call.")
@@ -288,7 +291,8 @@ def create_referral(ws: str, body: dict, now: float) -> dict:
         clean.append({"code": s["code"], "name": s["name"], "lat": s["lat"], "lng": s["lng"],
                       "eta_s": int(eta) if isinstance(eta, (int, float)) and 0 <= eta < 6 * 3600 else None,
                       "evidence_tier": str(o.get("evidence_tier", ""))[:2] or None,
-                      "suitability": str(o.get("suitability", ""))[:10] or None})
+                      "suitability": str(o.get("suitability", ""))[:10] or None,
+                      "approx_location": s.get("coord_source") == "geocoded"})
     choice = body.get("choice", 0)
     if not isinstance(choice, int):
         raise ApiError(400, "invalid_choice", "choice must be an option index.")

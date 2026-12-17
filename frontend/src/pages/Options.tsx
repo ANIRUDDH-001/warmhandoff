@@ -97,7 +97,18 @@ export default function OptionsPage() {
         ) : (
           <>
             {d.outcome === "abstain" && <h2 className="sec">Shelters worth a call to check</h2>}
-            <div role="radiogroup" aria-label="Shelter options">
+            <div
+              role="radiogroup"
+              aria-label="Shelter options"
+              onKeyDown={(ev) => {
+                const step = ev.key === "ArrowDown" || ev.key === "ArrowRight" ? 1 : ev.key === "ArrowUp" || ev.key === "ArrowLeft" ? -1 : 0;
+                if (!step) return;
+                ev.preventDefault();
+                const i = (pick + step + opts.length) % opts.length;
+                select(i);
+                cards.current[opts[i].code]?.focus();
+              }}
+            >
               {opts.map((o, i) => (
                 <OptionCard key={o.code} o={o} picked={i === pick} onPick={() => select(i)} cardRef={(el) => (cards.current[o.code] = el)} groupSize={d.intake.group_size} />
               ))}
@@ -186,12 +197,13 @@ function OptionCard({ o, picked, onPick, cardRef, groupSize }: { o: Option; pick
       <span className="rank" aria-hidden="true">{o.rank}</span>
       <div className="eta">
         {minutes(o.travel.seconds)}
-        <small>{km(o.travel.meters)}{o.travel.source === "estimate" ? " · est." : ""}</small>
+        <small>{km(o.travel.meters)}{o.travel.source === "estimate" || o.approx_location ? " · est." : ""}</small>
       </div>
       <Evidence tier={e.tier} />
       <h3>{shortName(o.name)}</h3>
       <p className="meta">
         {typeName[o.type]} · <strong>{o.capacity}</strong> places · code {o.code}
+        {o.approx_location && <> · <span title="DUSIB has no coordinates for this shelter; we looked up its address.">location approximate</span></>}
       </p>
       <div className="occ">
         {e.last_count !== null ? (

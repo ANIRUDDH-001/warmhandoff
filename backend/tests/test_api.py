@@ -120,6 +120,7 @@ def test_options_shape_and_privacy(env):
     assert d["outcome"] in ("recommend", "confirm_first", "abstain")
     assert 1 <= len(d["options"]) <= 5
     assert any("step-free" in n for n in d["notes"])
+    assert all(isinstance(o["approx_location"], bool) for o in d["options"])
 
 
 @pytest.mark.parametrize("bad", [

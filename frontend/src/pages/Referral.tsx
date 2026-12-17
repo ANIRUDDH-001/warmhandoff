@@ -103,6 +103,7 @@ export default function ReferralPage() {
           <p className="sub">
             {r.places === 1 ? "1 person" : `${r.places} people`}: {r.intake.people.map((p) => categoryName[p.category]).join(", ")}
             {cur.eta_s !== null && <> · about {minutes(cur.eta_s)} away</>}
+            {cur.approx_location && <> · location approximate</>}
           </p>
         </div>
 

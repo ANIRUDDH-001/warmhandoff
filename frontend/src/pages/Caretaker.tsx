@@ -125,7 +125,21 @@ function RequestCard({ r, onChange }: { r: Referral; onChange: () => void }) {
             <select id={`min-${r.id}`} className="textarea" style={{ minHeight: 40, width: 130 }} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
               {[5, 15, 30, 45, 60].map((m) => <option key={m} value={m}>{m} minutes</option>)}
             </select>
-            <button className="btn btn-sim" disabled={!!busy} onClick={() => run("confirm", () => api.caretaker.act(r.id, "confirm", { hold_minutes: minutes }))}>
+            <button
+              className="btn btn-sim"
+              disabled={!!busy}
+              onClick={() => {
+                const n = Number(free);
+                if (savedFree === null && !(Number.isInteger(n) && n >= 0 && n <= 500)) return setMsg("Enter the number of free places first.");
+                run("confirm", async () => {
+                  if (savedFree === null) {
+                    await api.caretaker.places(r.current.code, n);
+                    setSavedFree(n);
+                  }
+                  await api.caretaker.act(r.id, "confirm", { hold_minutes: minutes });
+                });
+              }}
+            >
               {busy === "confirm" ? "Holding…" : `Hold ${r.places} place${r.places === 1 ? "" : "s"}`}
             </button>
           </div>
