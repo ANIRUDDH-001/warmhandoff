@@ -19,7 +19,9 @@ Backend phases 0–3 proceed while UI mockups await approval.
 
 | Phase | When | Deliverable | Acceptance |
 |---|---|---|---|
-| 1. Correctness | Thu–Fri AM | Server-stored decisions (15 min, workspace-scoped); referral + idempotency key in one transaction; one place pool per shelter with optimistic version, holds never write it; group confirmation required when suitability unknown (server-enforced); intake note removed; tile-failure detection + list fallback; Chromium/Firefox/WebKit check | Forged/expired decisions rejected; 20 same-key parallel creates → 1 referral; no oversell under concurrent holds + edits; hold without confirmation → 409; no blank map; regression tests for every defect |
+| 1. Correctness ✅ done 17 Dec | Thu–Fri AM | Server-stored decisions (15 min, workspace-scoped); referral + idempotency key in one transaction; one place pool per shelter with optimistic version, holds never write it; group confirmation required when suitability unknown (server-enforced); intake note removed; tile-failure detection + list fallback; Chromium/Firefox/WebKit check | Forged/expired decisions rejected; 20 same-key parallel creates → 1 referral; no oversell under concurrent holds + edits; hold without confirmation → 409; no blank map; regression tests for every defect |
+
+**Phase 1 result (17 Dec):** all acceptance checks pass on the deployed stack (see `docs/AWS_CHECKLIST.md`). One exception: Firefox could not be launched by Playwright on this machine (`spawn UNKNOWN`), so the map fallback is verified in Chromium and WebKit only.
 | 2. Evaluation | Fri | Replay harness (23:00 cut-off, reported_at leakage guard), 4 baselines, fixed seed, labelled cases, `docs/RESULTS.md`; ranking change only if it measurably helps | 0 suitability violations; fewer full/unverified sends without exceeding the stated travel cost |
 | 3. UI | Fri–Sat | Mockups first: clustering, compact legend, shelter drawer, #1 vs #2 comparison, landmark search, sticky actions, caretaker pool panel; then build; Hindi/English text | Approved mockups; keyboard + slow-network checks |
 | 4. Submission | Sun | Video, writeup, teardown, repo public | Submitted before 20:00 IST |

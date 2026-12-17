@@ -111,6 +111,8 @@ export interface Decision extends SnapshotMeta {
   };
   decision_id: string;
   decision_expires_at: number;
+  /** Browser clock when the decision arrived; expiry is measured from here so a wrong phone clock can't block requests. */
+  received_at?: number;
   outcome: "recommend" | "confirm_first" | "abstain";
   decision_time: string;
   latest_night: string | null;

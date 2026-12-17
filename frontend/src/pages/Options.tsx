@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, ApiError, newIdemKey } from "../api";
 import MapView from "../components/Map";
@@ -26,6 +26,21 @@ export default function OptionsPage() {
   const [pick, setPick] = useState(0);
   const [confirmed, setConfirmed] = useState(false);
   const [stale, setStale] = useState(false);
+
+  // Mark the search stale when its 15 minutes run out. The window is measured on this browser's clock from
+  // when the decision arrived, so a phone clock that is off can't make a fresh search look expired.
+  // The server stays the authority: an expired decision_id is refused with decision_expired.
+  useEffect(() => {
+    if (!d?.received_at) return;
+    const windowMs = (d.decision_expires_at - Date.parse(d.decision_time) / 1000) * 1000;
+    const left = d.received_at + (Number.isFinite(windowMs) ? windowMs : 15 * 60 * 1000) - Date.now();
+    if (left <= 0) {
+      setStale(true);
+      return;
+    }
+    const t = window.setTimeout(() => setStale(true), left);
+    return () => window.clearTimeout(t);
+  }, [d]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const idem = useRef(newIdemKey());
@@ -46,15 +61,16 @@ export default function OptionsPage() {
   const numbered: Numbered[] = opts.map((o, i) => ({ id: o.code, lat: o.lat, lng: o.lng, n: o.rank, pick: i === pick, label: o.name }));
 
   const needsConfirm = chosen?.suitability.verdict === "unknown";
-  const expired = stale || !d.decision_id || Date.now() / 1000 >= d.decision_expires_at;
+  const expired = stale || !d.decision_id;
 
   const searchAgain = async () => {
     setBusy(true);
     setErr(null);
     try {
       const fresh = await api.options(intake);
-      sessionStorage.setItem(DECISION, JSON.stringify(fresh));
-      setD(fresh);
+      const stamped = { ...fresh, received_at: Date.now() };
+      sessionStorage.setItem(DECISION, JSON.stringify(stamped));
+      setD(stamped);
       setPick(0);
       setConfirmed(false);
       setStale(false);

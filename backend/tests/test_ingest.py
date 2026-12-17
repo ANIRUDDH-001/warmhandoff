@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from warmhandoff.ingest.parse import IST, ParseError, parse_report
-from warmhandoff.ingest.sanitise import SanitiseError, find_phone_numbers, sanitise, scrub_free_text
+from warmhandoff.ingest.sanitise import SanitiseError, find_phone_numbers, sanitise
 from warmhandoff.ingest.validate import validate_report
 
 FIXTURE = Path(__file__).parent / "fixtures" / "occupancy-2026-12-17.sanitised.html"
@@ -64,12 +64,6 @@ def test_fixture_has_no_contacts(html):
     assert find_phone_numbers(html) == []
     assert "Reported by" not in html
     assert "<script" not in html.lower()
-
-
-def test_scrub_free_text_limits_and_removes_numbers():
-    out = scrub_free_text("call +91 98123 45678 or 9812345678 " + "x" * 300)
-    assert "9812345678" not in out
-    assert len(out) <= 200
 
 
 # ---------- parser ----------

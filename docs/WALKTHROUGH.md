@@ -83,7 +83,7 @@ REQUESTED ──hold──> HELD ──arrived──> ARRIVED
   - A one-time EventBridge Scheduler schedule also fires the expiry Lambda as a backstop, and deletes itself afterwards.
   - DynamoDB TTL only cleans up old items after 3 days.
 - **Arriving after the hold ends.** If the trip is longer than the hold, the referral page warns about it and offers "Ask for 15 more minutes".
-- **Retries are safe.** `POST /referrals` needs an `idempotency-key`. The key is written in the same transaction as the referral (condition: key not seen), so two simultaneous retries cannot both create one; the loser gets the existing referral back. Under a cold burst the account's 10-way Lambda limit can return 503; the app retries those with the same key.
+- **Retries are safe.** `POST /referrals` needs an `idempotency-key`. The key is written in the same transaction as the referral (condition: key not seen), so two simultaneous retries cannot both create one; the loser gets the existing referral back. The app keeps the same key after a network or 5xx error, so tapping the button again is safe. Under a burst the account's 10-way Lambda limit can make API Gateway return 503 (seen live: 7 of 20 parallel calls, matching 7 Lambda throttles); those calls never reach the code, and retrying them returns the one referral.
 - **Audit.** Every transition appends an event: who did it, when, and `simulated: true` for anything done in the shelter view. The journey timeline is drawn from these events.
 
 ## 5. Sessions and isolation

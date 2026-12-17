@@ -32,3 +32,6 @@ frontend/test-results/
 frontend/playwright-report/
 *.tsbuildinfo
 .vercel
+
+# e2e screenshots
+scripts/e2e/*.png

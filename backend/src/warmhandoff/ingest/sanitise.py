@@ -61,11 +61,3 @@ def find_phone_numbers(text: str) -> list[str]:
     for pattern in PHONE_PATTERNS:
         found.extend(pattern.findall(text))
     return found
-
-
-def scrub_free_text(text: str, limit: int = 200) -> str:
-    """Trim volunteer notes to ``limit`` characters and remove phone numbers."""
-    clean = text.strip()[:limit]
-    for pattern in PHONE_PATTERNS:
-        clean = pattern.sub("[removed]", clean)
-    return clean

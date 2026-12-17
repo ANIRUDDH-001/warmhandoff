@@ -76,7 +76,7 @@ export default function IntakePage() {
     setBusy(true);
     try {
       const d = await api.options(f);
-      sessionStorage.setItem(DECISION, JSON.stringify(d));
+      sessionStorage.setItem(DECISION, JSON.stringify({ ...d, received_at: Date.now() }));
       nav("/new/options");
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Something went wrong. Try again.");
