@@ -5,7 +5,7 @@ Checked 17 Dec 2026 with profile `winterhacks`, region ap-southeast-2. ✅ verif
 | Item | Status | Evidence / note |
 |---|---|---|
 | Sign-in and identity | ✅ | `sts get-caller-identity` → project 851859204153, AccountFullAccessRole |
-| Plan and credits | ✅ | `freetier get-account-plan-state` → FREE, **$100.00** remaining, expires 2027-06-15 |
+| Plan and credits | ✅ | FREE plan; **$140** available credits (team-reported 17 Dec, was $100); no upgrade |
 | Region restriction | ✅ | New AWS experience: all regional resources in ap-southeast-2 only |
 | Lambda | ⚠️ | Account concurrency 10, unreserved 10: **reserved concurrency cannot be set**; rely on API throttling |
 | API Gateway, DynamoDB, S3, EventBridge, CloudFormation | ✅ | Listed for Free plan; list calls succeed |
@@ -16,7 +16,7 @@ Checked 17 Dec 2026 with profile `winterhacks`, region ap-southeast-2. ✅ verif
 | Amazon Location storage terms | ⚠️ | Long-term storage requires `IntendedUse="Storage"` (geo-places SDK; higher price tier) |
 | Amazon Location free allowance | ⚠️ | 3 months: 20k geocodes, 10k routes, 500k tiles per month (pricing page) |
 | Amazon Location map tiles + attribution on Vercel | ⏳ | Verify key restrictions and attribution text before UI build |
-| Bedrock | ⚠️ | Models listed but invocation "Operation not allowed" / NOT_AUTHORIZED. Team to raise support case |
+| Bedrock | ⚠️ | Models listed but invocation "Operation not allowed" / NOT_AUTHORIZED. Support case 179749780900570 open (17 Dec) |
 | AWS Budgets | ✅ | `warmhandoff-monthly` created: $50 limit, alerts at 10/40/100% actual, credits excluded, to team leader's email |
 | Log retention | ⏳ | Set 3 days on every log group in the SAM template |
 | API throttling / CORS | ⏳ | 5 rps, burst 10; CORS = Vercel production domain |
