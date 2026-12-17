@@ -25,4 +25,5 @@ Checked 17 Dec 2026 with profile `winterhacks`, region ap-southeast-2. ✅ verif
 | GitHub | ✅ | Private repo ANIRUDDH-001/warmhandoff; to be made public before submission |
 | Live race test | ✅ | `scripts/race_test.py` (17 Dec, after D-35/D-36): 20 same-key creates → 1 referral; 8 parallel holds for 3 places → 3 held, 5 refused; stale place count → 409 `pool_changed`; pool back to 3/0 after cancel |
 | Deployed end-to-end flow | ✅ | Playwright on warmhandoff.vercel.app: desktop Chromium (man → request → caretaker saves 4 beds → hold → HELD) and mobile WebKit (transgender person → confirm box required → tick → request → hold) |
+| Error and recovery states | ✅ | `scripts/e2e/states.mjs` on production: `/city` down → error + Retry recovers; "location approximate" shown (AIIMS pickup, 2 options); 5 declines → "No more options" + Search again → /new; API unreachable on an open referral → offline banner, clears when back |
 | Map failure fallback | ✅ | Referer stripped: Chromium and WebKit show the "Map unavailable" notice, list still works; with Referer: tiles 200 |

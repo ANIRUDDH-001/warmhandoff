@@ -134,4 +134,4 @@ Spending controls: the free plan with credits, an AWS Budgets alert, throttling,
   - API shape and privacy.
 - `frontend/src/format.test.ts`: formatting helpers.
 - CI (`.github/workflows/ci.yml`): gitleaks, backend tests, frontend type-check, tests and build. The pre-commit hook runs gitleaks and the tests before every commit.
-- Live checks against the deployed stack: `scripts/race_test.py` plus manual desktop and mobile runs (see `docs/AWS_CHECKLIST.md`).
+- Live checks against the deployed stack: `scripts/race_test.py` (concurrency) and the Playwright scripts in `scripts/e2e/` (referral flow on desktop and mobile, error and offline states, map fallback with the Referer stripped). Results are in `docs/AWS_CHECKLIST.md`.
