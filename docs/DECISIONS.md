@@ -10,6 +10,12 @@
 | D-06 | 17 Dec | Bedrock off behind a flag; team to raise AWS support case; retry before Sat | Team | Invocation blocked on the Free-plan project |
 | D-07 | — | Volunteer/caretaker auth mechanism | **Pending** | Options: Cognito user pool with groups vs. server-issued signed demo sessions |
 | D-08 | 17 Dec | AWS region ap-southeast-2, profile `winterhacks`; no plan upgrade or paid features without approval | Team | Free plan, $100 credits |
-| D-09 | 17 Dec | Stored geocodes only for shelters lacking DUSIB coordinates (`intendedUse=Stored`), one-off | Builder (needs cost OK) | Location terms forbid storing non-Stored results |
+| D-09 | 17 Dec | Stored geocodes only for shelters lacking DUSIB coordinates (`IntendedUse="Storage"` in the geo-places SDK), one-off | Builder (needs cost OK) | Location terms forbid storing `SingleUse` results |
 | D-10 | 17 Dec | No Claude/AI attribution in commits; AI-tool disclosure in the writeup | Team | Team rule + hackathon rule |
 | D-11 | 17 Dec | Every major UI needs an approved mockup first | Team | Permanent rule |
+| D-12 | 17 Dec | Design v2 approved in principle; backend proceeds without waiting for Bedrock or UI approval | Team | Keep momentum; UI still needs mockup approval |
+| D-13 | 17 Dec | No reserved Lambda concurrency (account total = unreserved = 10) | Team | AWS rejects reservations below the unreserved minimum |
+| D-14 | 17 Dec | Lazy, backend-enforced expiry; Scheduler one-time schedules only as backstop, auto-deleted | Team | Scheduler is minute-precise; TTL is not timely |
+| D-15 | 17 Dec | Missing restrictive labels mean "unknown", never eligible | Team | Safety |
+| D-16 | 17 Dec | All simulated holds/referrals/caretaker actions isolated by workspace | Team | Concurrent demos and judges must not interfere |
+| D-17 | 17 Dec | Snapshots published atomically via a conditional `CURRENT` pointer after validation and persistence | Team | Readers never see half-written data |

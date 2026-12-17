@@ -7,13 +7,13 @@ Checked 17 Dec 2026 with profile `winterhacks`, region ap-southeast-2. ✅ verif
 | Sign-in and identity | ✅ | `sts get-caller-identity` → project 851859204153, AccountFullAccessRole |
 | Plan and credits | ✅ | `freetier get-account-plan-state` → FREE, **$100.00** remaining, expires 2027-06-15 |
 | Region restriction | ✅ | New AWS experience: all regional resources in ap-southeast-2 only |
-| Lambda | ⚠️ | Account concurrency limit **10** (new account). Keep reserved concurrency small |
+| Lambda | ⚠️ | Account concurrency 10, unreserved 10: **reserved concurrency cannot be set**; rely on API throttling |
 | API Gateway, DynamoDB, S3, EventBridge, CloudFormation | ✅ | Listed for Free plan; list calls succeed |
-| EventBridge Scheduler | ✅ | `scheduler list-schedules` succeeds (0 schedules) |
+| EventBridge Scheduler | ✅ | Works; minute precision; one-time schedules use `ActionAfterCompletion=DELETE` |
 | AWS SAM CLI | ✅ | v1.175 installed |
 | Amazon Location geocode | ✅ | Works; quality varies (Kashmere Gate result ~4 km off) |
 | Amazon Location route matrix | ✅ | Works (3.4 km / 427 s test). Quota 100 req/s. Billed per origin×destination |
-| Amazon Location storage terms | ⚠️ | Long-term storage requires `intendedUse=Stored` (higher price tier) |
+| Amazon Location storage terms | ⚠️ | Long-term storage requires `IntendedUse="Storage"` (geo-places SDK; higher price tier) |
 | Amazon Location free allowance | ⚠️ | 3 months: 20k geocodes, 10k routes, 500k tiles per month (pricing page) |
 | Amazon Location map tiles + attribution on Vercel | ⏳ | Verify key restrictions and attribution text before UI build |
 | Bedrock | ⚠️ | Models listed but invocation "Operation not allowed" / NOT_AUTHORIZED. Team to raise support case |

@@ -144,3 +144,16 @@ Hindi intake via Bedrock once unblocked; Hindi voice narration via ElevenLabs fo
 
 ## 12. Approaches considered
 A. Voice rescue agent — rejected (duplicates DUSIB's app). B. Atomic-reservation-centred WarmHandoff — reservations kept as a safeguard, not the core. **C. Evidence-aware suitability routing + tracked handoff — chosen.** D. Blanket Run — out of scope.
+
+## Implementation constraints (v2.1, approved 17 Dec)
+
+| # | Constraint | How we meet it | Verified |
+|---|---|---|---|
+| 1 | Lambda concurrency quota is 10 | **No `ReservedConcurrentExecutions` anywhere**: with total = unreserved = 10, AWS rejects any reservation. Load is bounded by API Gateway throttling (5 rps, burst 10), one ingest run at a time, and bounded external calls instead. | `lambda get-account-settings` → Total 10, Unreserved 10 |
+| 2 | EventBridge Scheduler is minute-precise | Expiry is enforced **lazily in the backend**: every read and every state transition checks `expires_at` against now, inside the same conditional write. One-time schedules (`at(...)`, `FlexibleTimeWindow OFF`) are only a backstop that also triggers fallback when nobody is looking. Demo timeouts under 60 s rely on lazy expiry. | CLI help |
+| 3 | Amazon Location storage parameter | Python SDK `geo-places` `geocode(..., IntendedUse="Storage")` (enum `SingleUse` / `Storage`). Only for shelters without usable DUSIB coordinates; results are cached with source + confidence. | CLI help lists `SingleUse`, `Storage` |
+| 4 | No eligibility from missing labels | A shelter without a restrictive label is **unknown** for women/families/children, never "eligible". Only explicit DUSIB labels give `yes`; explicit contrary labels give `no`; everything else stays `unknown` and is shown as "confirm suitability". | Unit tests |
+| 5 | Workspace isolation | Every hold, referral, caretaker action and audit event is keyed by `workspace_id` (partition-key prefix). A session token is bound to one workspace and one role; cross-workspace access returns 404. Capacity holds count only the same workspace's holds, so demo sessions never affect each other. | Tests |
+| 6 | Atomic snapshot publication | Ingest writes the sanitised snapshot to S3 under a new key, writes the shelter/observation items to DynamoDB, validates, and only then flips a single `CURRENT` pointer item with a conditional write (`version` must be the expected one). Readers always resolve through the pointer, so they see the old or the new snapshot, never a mix. On failure the pointer stays at the last-known-good version. | Tests |
+| 7 | Minimal free text, schedules cleaned up | Intake keeps only structured fields (need flags, group size, rounded pickup). Free-text notes are optional, limited to 200 characters, stripped of phone-number patterns, never logged, and deleted with the referral (7-day TTL plus explicit purge on close). One-time schedules use `ActionAfterCompletion=DELETE` and are deleted explicitly when a referral closes before its timeout. | Tests + CLI |
+| 8 | Strict free tier | No reserved concurrency, no provisioned capacity, DynamoDB on-demand, S3 lifecycle 30 d, logs 3 d, no NAT/VPC, no paid add-ons; Budgets alerts once an email is approved. Anything that might cost money is asked first. | AWS checklist |

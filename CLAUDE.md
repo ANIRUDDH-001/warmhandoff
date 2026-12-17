@@ -42,8 +42,8 @@ Design: `docs/superpowers/specs/2026-12-17-warmhandoff-design.md`.
 - Backend: AWS Lambda (Python 3.12), API Gateway HTTP API, DynamoDB, S3, EventBridge (+ Scheduler), infra via **AWS SAM**.
 - Region **ap-southeast-2**, CLI profile `winterhacks` (`aws login` browser flow; never handle keys). Free plan, $100 credits, Lambda account concurrency 10.
 - **No spend beyond existing credits/free tier without explicit approval.** No plan upgrades, paid features or purchases.
-- Amazon Location only where it adds value: shortlist before any route-matrix call; storing geocodes requires `intendedUse=Stored`; show required map attribution.
-- Spending controls: API throttling, small reserved concurrency, 3-day log retention, S3 lifecycle, budgets alerts, documented teardown.
+- Amazon Location only where it adds value: shortlist before any route-matrix call; storing geocodes requires `IntendedUse="Storage"`; show required map attribution.
+- Spending controls: API throttling (no reserved concurrency: account limit is 10), 3-day log retention, S3 lifecycle, budgets alerts, documented teardown.
 
 ## Security and reliability
 - Public read-only browsing; volunteer and caretaker actions need isolated, role-scoped sessions.
