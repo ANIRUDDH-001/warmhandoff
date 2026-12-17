@@ -17,7 +17,7 @@ Checked 17 Dec 2026 with profile `winterhacks`, region ap-southeast-2. ✅ verif
 | Amazon Location free allowance | ⚠️ | 3 months: 20k geocodes, 10k routes, 500k tiles per month (pricing page) |
 | Amazon Location map tiles + attribution on Vercel | ⏳ | Verify key restrictions and attribution text before UI build |
 | Bedrock | ⚠️ | Models listed but invocation "Operation not allowed" / NOT_AUTHORIZED. Team to raise support case |
-| AWS Budgets | ❓ | None configured. Proposal: alerts at $5 / $20 / $50 to a team email (needs email) |
+| AWS Budgets | ✅ | `warmhandoff-monthly` created: $50 limit, alerts at 10/40/100% actual, credits excluded, to team leader's email |
 | Log retention | ⏳ | Set 3 days on every log group in the SAM template |
 | API throttling / CORS | ⏳ | 5 rps, burst 10; CORS = Vercel production domain |
 | Teardown | ⏳ | `scripts/teardown.ps1`: empty buckets, `sam delete`, delete schedules |
