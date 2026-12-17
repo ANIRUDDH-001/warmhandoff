@@ -57,9 +57,11 @@ class Labels:
     mixed_floors: bool = False  # e.g. "(GF)-Handicapped, (FF & SF)-Children Drug Rehabilitation"
 
 
-_WOMEN = re.compile(r"\((?:women|ladies|lady|mahila)\)|ladies shelter", re.I)
-_MEN = re.compile(r"\((?:men|male|gents)\)|\bfor men\b", re.I)
-_FAMILY = re.compile(r"\(famil(?:y|ies)\)", re.I)
+# Word-boundary matches: "Female" never matches \bmale\b and "Women" never \bmen\b.
+# "Lady Hardinge Hospital" is a place, so "lady" only counts inside brackets.
+_WOMEN = re.compile(r"\b(?:women|ladies|female|mahila)\b|\(lady\)", re.I)
+_MEN = re.compile(r"\b(?:men|male|gents)\b", re.I)
+_FAMILY = re.compile(r"\bfamil(?:y|ies)\b", re.I)
 _DEADDICTION = re.compile(r"drug addicts?|de-?addiction|drug rehabilitation", re.I)
 _HANDICAPPED = re.compile(r"handicap", re.I)
 _RECOVERY = re.compile(r"recovery shelter", re.I)

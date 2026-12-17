@@ -7,9 +7,12 @@ Ranking order (documented in the "Why this order?" panel):
   4. code            stable tie-break
 
 Outcome:
-  RECOMMEND      top option reported recently, had room for the group, label fits
-  CONFIRM_FIRST  top option reported recently and had room, but suitability unknown
-  ABSTAIN        no option has recent evidence of room (or no options at all)
+  RECOMMEND      top option reported last night, had room for the group, label fits
+  CONFIRM_FIRST  top option reported last night and had room, but suitability unknown
+  ABSTAIN        no option reported last night with room (or the data is stale);
+                 options are still listed, as the order in which to phone
+"Last night" is relative to the clock, not the snapshot: if the newest report is
+older than MAX_SNAPSHOT_AGE_DAYS, nothing is Tier A and the decision abstains.
 Every outcome still requires a phone confirmation: counts describe a past night.
 """
 
@@ -17,11 +20,13 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from enum import Enum
 from typing import Protocol, Sequence
 
 from .suitability import Person, Suitability, Verdict, assess
+
+IST = timezone(timedelta(hours=5, minutes=30))
 
 
 class Tier(str, Enum):
@@ -62,6 +67,9 @@ class Evidence:
     last_reported_at: datetime | None
     over_capacity_recently: bool
     had_room: bool | None  # room for the whole group on the last known night
+
+
+MAX_SNAPSHOT_AGE_DAYS = 2  # at 01:00 on the 18th, the 16th is still the newest full night
 
 
 def latest_reported_night(shelters: Sequence[ShelterFacts], decision_time: datetime) -> date | None:
@@ -122,14 +130,18 @@ class Option:
 
     @property
     def evidence_group(self) -> int:
-        e = self.evidence
-        if e.tier is Tier.A and e.had_room:
-            return 0
-        if e.tier is Tier.B and e.had_room:
-            return 1
-        if e.tier in (Tier.A, Tier.B):
-            return 2
-        return 3
+        return _group(self.evidence)
+
+
+def _group(e: Evidence) -> int:
+    """0 reported last night with room, 1 earlier report with room, 2 no room, 3 silent."""
+    if e.tier is Tier.A and e.had_room:
+        return 0
+    if e.tier is Tier.B and e.had_room:
+        return 1
+    if e.tier in (Tier.A, Tier.B):
+        return 2
+    return 3
 
 
 @dataclass(frozen=True)
@@ -166,6 +178,9 @@ def decide(
         raise ValueError("decision_time must be timezone-aware")
     router = router or StraightLineRouter()
     latest = latest_reported_night(shelters, decision_time)
+    today = decision_time.astimezone(IST).date()
+    stale = latest is None or (today - latest).days > MAX_SNAPSHOT_AGE_DAYS
+    fresh_night = None if stale else latest
     group_size = len(group)
 
     candidates: list[tuple[ShelterFacts, Suitability, float]] = []
@@ -183,13 +198,12 @@ def decide(
         if d <= MAX_STRAIGHT_M:
             candidates.append((s, suit, d))
 
-    # Shortlist before any paid routing call: nearest by straight line, but make
-    # sure recently-reporting shelters are not crowded out by silent ones.
-    candidates.sort(key=lambda c: c[2])
-    with_ev = [(s, su, d, evidence(s, latest, decision_time, group_size)) for s, su, d in candidates]
-    reporting = [c for c in with_ev if c[3].tier is not Tier.C][:SHORTLIST]
-    silent = [c for c in with_ev if c[3].tier is Tier.C][: max(0, SHORTLIST - len(reporting))]
-    short = reporting + silent
+    # Shortlist before any paid routing call. Evidence and suitability are known
+    # already, so order by them first and only then by straight-line distance:
+    # eight full tents next door must not crowd out a shelter with room 3 km away.
+    with_ev = [(s, su, d, evidence(s, fresh_night, decision_time, group_size)) for s, su, d in candidates]
+    with_ev.sort(key=lambda c: (_group(c[3]), 0 if c[1].verdict is Verdict.YES else 1, c[2], c[0].code))
+    short = with_ev[:SHORTLIST]
 
     legs: list[Leg | None] = []
     if short:
@@ -208,7 +222,7 @@ def decide(
     options = [Option(i + 1, o.shelter, o.suitability, o.evidence, o.straight_m, o.leg)
                for i, o in enumerate(options[:SHOW])]
 
-    if not options or options[0].evidence_group > 1:
+    if not options or options[0].evidence_group != 0:
         outcome = Outcome.ABSTAIN
     elif options[0].suitability.verdict is Verdict.YES:
         outcome = Outcome.RECOMMEND
@@ -217,6 +231,8 @@ def decide(
     sources = {o.leg.source for o in options}
     routing = sources.pop() if len(sources) == 1 else ("mixed" if sources else "estimate")
     notes = []
+    if stale:
+        notes.append("The latest DUSIB report is too old to say anything about tonight.")
     if any(p.unwell for p in group):
         notes.append("Someone is unwell. Tell the shelter when you call; for an emergency call 112.")
     if any(p.deaddiction for p in group):

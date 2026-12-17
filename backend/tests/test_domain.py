@@ -30,6 +30,22 @@ def test_labels(name, field):
     assert getattr(labels_from_name(name), field)
 
 
+@pytest.mark.parametrize("name,field", [
+    ("Bangla Sahib for Male", "men"),
+    ("Jama Masjid (ii) Male", "men"),
+    ("Anand Vihar -2 (Female)", "women"),
+    ("Jama Masjid ( iii ) Family", "family"),
+    ("Munirka (Family) (Adjoining NS Code No. 94 & 220)", "family"),
+])
+def test_real_label_variants(name, field):
+    assert getattr(labels_from_name(name), field)
+
+
+def test_female_is_not_male():
+    lab = labels_from_name("Anand Vihar -2 (Female)")
+    assert lab.women and not lab.men
+
+
 def test_place_names_are_not_labels():
     lab = labels_from_name("Lady Hardinge Hospital near Gate No.1 (Tent-1) (3 Tents)")
     assert not lab.women and not lab.men
@@ -83,8 +99,8 @@ def test_mixed_floor_shelter_is_unknown():
 
 
 def test_family_label_supports_parent_with_child():
-    assert assess("Munirka Shelter (Family)", [W, B]).verdict is Verdict.YES
-    assert assess("Munirka Shelter (Family)", [M]).verdict is Verdict.UNKNOWN
+    assert assess("Munirka (Family) (Adjoining NS Code No. 94 & 220)", [W, B]).verdict is Verdict.YES
+    assert assess("Munirka (Family) (Adjoining NS Code No. 94 & 220)", [M]).verdict is Verdict.UNKNOWN
 
 
 def test_empty_group_rejected():
@@ -158,6 +174,32 @@ def test_reported_with_room_beats_nearer_silent():
     far_reported = shelter("2", "Far (Ladies Shelter)", 50, [10, 10], lat=28.69)
     d = decide([near_silent, far_reported], [W], PICKUP, T0)
     assert [o.shelter.code for o in d.options] == ["2", "1"]
+
+
+def test_silent_last_night_never_recommended():
+    # Munirka 094 pattern: reported 16/50 on the 15th, nothing on the 16th, while
+    # other shelters did report on the 16th.
+    munirka = shelter("094", "Munirka near Masjid Sec.- 4, R. K. Puram (Ladies)", 50, [16, None])
+    other_full = shelter("054", "Delhi Gate (Ladies Shelter)", 50, [66, 66], lat=28.66)
+    d = decide([munirka, other_full], [W], PICKUP, T0)
+    assert d.outcome is Outcome.ABSTAIN
+    assert d.options[0].shelter.code == "094"  # still first to phone
+
+
+def test_full_shelters_nearby_do_not_crowd_out_room_further_away():
+    tents = [shelter(f"t{i}", f"Hospital tent {i}", 20, [20, 20], lat=28.6501 + i / 10000) for i in range(9)]
+    room = shelter("r", "Far building", 100, [30, 30], lat=28.68)
+    d = decide(tents + [room], [W], PICKUP, T0)
+    assert d.options[0].shelter.code == "r"
+    assert d.outcome is Outcome.CONFIRM_FIRST
+
+
+def test_stale_snapshot_abstains():
+    s = shelter("018", "Community Hall, Regharpura, Karol Bagh (Ladies Shelter)", 110, [20, 13])
+    later = T0 + timedelta(days=4)
+    d = decide([s], [W], PICKUP, later)
+    assert d.outcome is Outcome.ABSTAIN
+    assert any("too old" in n for n in d.notes)
 
 
 def test_excluded_shelters_are_listed_with_reason():

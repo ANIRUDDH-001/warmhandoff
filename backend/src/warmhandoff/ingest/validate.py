@@ -27,6 +27,10 @@ class ValidationResult:
         return not self.errors
 
 
+def timestamp_plausible(o, report: Report) -> bool:
+    return o.observed_night <= o.reported_at.date() and o.reported_at <= report.page_generated_at + _CLOCK_SKEW
+
+
 def _column(report: Report, index: int) -> list[int | None]:
     return [s.observations[index].count for s in report.shelters]
 
@@ -89,11 +93,10 @@ def validate_report(report: Report, sanitised_html: str | None = None) -> Valida
                 err(f"{s.code}: negative count")
             if o.count is not None and o.reported_at is None:
                 res.warnings.append(f"{s.code} {o.observed_night} {o.period}: count without timestamp")
-            if o.reported_at is not None:
-                if o.reported_at.date() < o.observed_night:
-                    err(f"{s.code}: reported before the night it describes")
-                if o.reported_at > report.page_generated_at + _CLOCK_SKEW:
-                    err(f"{s.code}: reported after the page was generated")
+            if o.reported_at is not None and not timestamp_plausible(o, report):
+                # One odd cell must not block publication: the pipeline treats it
+                # as unknown (evidence ignores counts without a usable timestamp).
+                res.warnings.append(f"{s.code} {o.observed_night} {o.period}: implausible report time")
         if s.nsid is None:
             res.warnings.append(f"{s.code}: no detail-page id")
 
