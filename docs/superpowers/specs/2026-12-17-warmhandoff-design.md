@@ -1,128 +1,146 @@
-# WarmHandoff — design
+# WarmHandoff — design (v2)
 
-Status: draft for approval · 2026-12-17 · Winter Hacks (WeMakeDevs × AWS)
+Status: **v2, revised to the team's mandatory requirements, awaiting approval** · 2026-12-17
+Supersedes v1 (same file, git history). Decision log: `docs/DECISIONS.md`. Evaluation: `docs/EVALUATION.md`. AWS checks: `docs/AWS_CHECKLIST.md`.
 
-## 1. Intent
+## 1. Problem and intent
 
-It is 1 AM in a Delhi cold wave. A rescue-team attendant or NGO outreach volunteer is standing next to someone who has agreed to go to a night shelter (*rain basera*). They must decide **where to take this person**. DUSIB publishes occupancy for all 382 shelters, but:
+At night during a Delhi cold wave, a rescue-team attendant or NGO outreach volunteer is with someone who has agreed to go to a night shelter (*rain basera*). They must choose **where to take this person**. DUSIB publishes per-shelter occupancy, but the data is partial and late, and suitability is mostly undocumented.
 
-- Last night the city used **5,831 of 20,940 beds (28%)**, yet **34 shelters were over capacity** at least once this week. People pile into a few well-known central shelters while others nearby sit nearly empty.
-- **142 shelters filed no report last night; 99 filed none all week.** A shelter that looks "empty" may simply be silent.
-- Counts are filed around **midday the next day**, so nothing is live at 1 AM.
-- Only **6 women's, 6 family and 5 de-addiction shelters** exist, so suitability matters more than raw distance.
-- Coordinates on DUSIB's detail pages are often missing, `0`, or have latitude and longitude swapped.
+What the public report actually shows (fetched 17 Dec 2026, page generated 13:36 IST; numbers recomputed with reporting-only denominators):
 
-WarmHandoff turns that public data into one honest answer: *the nearest suitable shelter that is likely to take this person tonight, and how much to trust that*, then gets the handoff confirmed and recovers if it falls through.
+| Measure (night of 16 Dec) | Value |
+|---|---|
+| Shelters listed | 382 (82 RCC, 98 porta cabin, 172 tent, 10 special drive, 7 temporary, 13 summer) |
+| Shelters that reported that night | 240 of 382 (62.8%) |
+| Capacity covered by those reports | 15,358 of 20,940 beds (73.3%) |
+| Occupancy **among reporting shelters** | 5,831 / 15,358 = **38.0%** |
+| …RCC / porta cabin / tent (reporting only) | 27.5% / 37.6% / **96.4%** |
+| Shelters over capacity on ≥1 reported night (10–16 Dec) | 34 |
+| Shelters with no night report on any of 7 nights | 99 (78 tents, 13 summer shelters, 8 others) |
+| When the 16 Dec night counts were filed | 17 Dec 07:22 → 13:05 (median ~10:00) |
+| Shelters explicitly labelled women / family / de-addiction / handicapped | 6 / 6 / 5 / 1 |
 
-**Positioning:** DUSIB already runs the Rain Basera app (citizen photo reports → control room → rescue van). WarmHandoff is not a rescue app; it is the decision layer that a control room, rescue team or NGO could use to pick a destination. Caretaker confirmation is simulated in the demo.
+We do **not** claim any number of beds is free: missing reports are unknown, not zero, and reported counts are 10+ hours old by the time they are published.
+
+WarmHandoff gives a volunteer a **defensible, explainable choice and a tracked handoff**: which suitable shelters to try, in what order, how much the evidence supports each, and what happens if one falls through. When the evidence is too thin it **abstains** and says so.
+
+**Positioning:** DUSIB already runs the Rain Basera app (citizen reports → control room → rescue vans). WarmHandoff is a decision and handoff layer, not a rescue service. Caretaker confirmation and physical dispatch are **simulated**, clearly labelled, and still run the real backend workflow.
 
 ## 2. Goals, non-goals, anti-goals
 
-**Goals**
-- Ingest the real DUSIB report on a schedule, clean it, and keep nightly history.
-- Given a location and needs, return ranked suitable shelters with a visible trust label and a plain reason.
-- Referral flow: request → (simulated) caretaker confirm/decline → handoff logged → automatic fallback on decline or timeout.
-- A "city tonight" view that makes the imbalance visible (underused vs overcrowded vs silent) on a map.
-- Deployed live on AWS with a shareable URL; works on a phone.
+**Goals (all real, deployed, end to end)**
+- Scheduled live ingestion of the DUSIB report with sanitisation, validation, last-known-good snapshots and history.
+- Correct statistics: coverage reported separately from occupancy-among-reporting; four timestamps kept distinct.
+- Deterministic suitability filtering + explainable ranking + explicit abstention.
+- Referral workflow with persistence, holds, explicit expiry, timeouts, automatic fallback and a full audit trail.
+- Role-scoped volunteer and (simulated) caretaker sessions; public read-only browsing.
+- Offline evaluation by historical replay against a nearest-suitable baseline, without future-data leakage.
+- Deployed: frontend on Vercel Hobby, backend on AWS; verified in a real browser on desktop and mobile.
 
-**Non-goals**
-- Real dispatch, real calls/SMS to caretakers, integration with DUSIB systems.
-- Other cities, native mobile apps, user accounts beyond what the demo needs.
+**Non-goals**: real dispatch or caretaker calls; DUSIB integration; other cities; native apps; Blanket Run or any supply logistics.
 
 **Anti-goals (failure even if it "works")**
-- Showing a shelter as "available" when its data is stale or missing.
-- Storing or displaying anything identifying about the person being referred, or the caretaker contact details DUSIB lists.
-- An LLM deciding which shelter someone goes to.
-- Presenting simulated parts as real in the UI or video.
+- Stating or implying a bed is free when the evidence is a stale or missing report.
+- Treating "ground floor" or any heuristic as wheelchair accessibility.
+- An LLM deciding suitability or ranking.
+- Storing personal details of people referred, or DUSIB's caretaker contact names/phone numbers.
+- Simulated steps presented as real.
+- Any spend beyond the existing $100 credits without explicit approval.
 
-## 3. Constraints
+## 3. Constraints (verified 17 Dec — see AWS_CHECKLIST.md)
+- Deadline 20 Dec 23:59 IST; repo history from 17 Dec.
+- AWS project on the **Free plan**, $100 credits, region **ap-southeast-2** only; Lambda account concurrency **10**.
+- Bedrock invocation currently **blocked** ("Operation not allowed", NOT_AUTHORIZED) → optional feature behind a flag; support case to be raised by the team.
+- Amazon Location: default Places results may not be stored long-term; storing needs `intendedUse=Stored` (higher price). Route matrix billed per origin×destination pair. Free monthly allowance for 3 months (20k geocodes, 10k routes, 500k tiles).
 
-- 3.5 days, effectively one builder (Claude), deadline Dec 20 23:59 IST. Repo history must start Dec 17.
-- AWS region ap-southeast-2, ~$100 credits; stay within free tier where possible.
-- Must use AWS meaningfully and show it in the < 3 min video.
-- DUSIB server: be polite (one fetch every few hours), tolerate it being down (fall back to last S3 snapshot).
+## 4. Data model and time semantics
 
-## 4. Approaches considered
-
-| Approach | Trade-off | Decision |
+### 4.1 Four times, never conflated
+| Field | Meaning | Source |
 |---|---|---|
-| **A. Rain Basera Rescue (voice rescue agent)** | Strong story, but duplicates DUSIB's existing app and needs live dispatch we cannot have. | Rejected |
-| **B. ChatGPT's "WarmHandoff" with atomic bed reservations as the core** | Real data, but data shows beds are not scarce (28% use), so reservations solve a rare problem. | Folded in as a secondary safeguard |
-| **C. WarmHandoff, suitability + stale-data routing as the core** | Matches what the data shows; honest about uncertainty; one strong flow. | **Chosen by the user** |
-| D. Improved Blanket Run | Lowest risk, no data dependency, but on the event's own idea list and no real data. | Fallback only |
+| `observed_night` | The night the count describes (e.g. 2026-12-16) | table column date |
+| `reported_at` | When the shelter's report was filed | per-cell tooltip "On dd/mm/yyyy At hh:mm:ss" |
+| `page_generated_at` | When DUSIB generated the page | "Report Last Updated on …" |
+| `fetched_at` | When we fetched it | our clock |
 
-## 5. How it works
+Freshness shown to users = age of `observed_night` (e.g. "count is from last night, filed 10:01 today"), never just "updated X min ago".
 
-### 5.1 Data pipeline (real data)
-1. **EventBridge Scheduler** triggers an **ingest Lambda** (Python) every 3 hours.
-2. It fetches the occupancy page, stores the raw HTML in a **private S3** bucket, and parses 382 rows: shelter code, location text, type (RCC/porta cabin/tent/…), capacity, 7 days of day/night counts with per-cell report timestamps.
-3. Contact names and phone numbers are dropped at parse time.
-4. Suitability tags are derived from names and notes: women/ladies, family, de-addiction, handicapped, children, floor hints (GF/FF/SF).
-5. Coordinates: from `ns-detail.php` when valid (fix swapped lat/lng by Delhi bounds); otherwise **Amazon Location Service** geocoding of the location text, flagged "approximate".
-6. Writes shelters + nightly observations to **DynamoDB**.
+### 4.2 Records
+- `Shelter`: code, name, area text, type, capacity, `seasonal` flag (summer shelters), suitability attributes (each `yes | no | unknown` with `evidence` text), coordinates + `coord_source` (`dusib` | `dusib_swapped_fixed` | `geocoded_stored` | `manual` | `missing`) + `coord_confidence`.
+- `NightObservation`: shelter, observed_night, occupancy or `null` (missing ≠ 0), reported_at, snapshot id.
+- `Snapshot`: fetched_at, page_generated_at, s3 key (sanitised HTML), row count, validation result, `is_last_known_good`.
 
-### 5.2 Trust model (deterministic)
-For each shelter, tonight's expected free beds and a trust label:
-- **Reported** — last night's count exists; label shows age ("reported 13 h ago").
-- **Estimated** — no report last night but reports in the past 7 nights; estimate from recent nights; label "estimated from last 5 reports".
-- **Unverified** — no report in 7 nights; never recommended as available, shown only as "call first".
-- **Overcrowded** — recent nights at or over capacity; ranked down with reason "avoid, over capacity".
+### 4.3 Ingestion pipeline
+EventBridge Scheduler (every 3 h) → `ingest` Lambda: fetch (timeout, 1 retry, size cap) → **sanitise** (drop contact tables before anything is stored or logged) → parse → **validate** (schema; 300–450 rows; totals row matches sum of rows; capacities > 0; dates parse; per-type counts) → on pass write snapshot to S3 + upsert DynamoDB + mark last-known-good; on fail keep last-known-good, record failure, alarm metric. Coordinates: DUSIB detail page per shelter (polite, cached; fix swapped lat/lng using Delhi bounds); remaining missing → Amazon Location geocode with `intendedUse=Stored`, flagged approximate; shelters with no usable location are listed but never routed to.
 
-### 5.3 Ranking (deterministic)
-1. Hard filters: suitability for the person's needs (e.g. woman with child → women/family shelters; wheelchair → handicapped/ground floor), excluding Unverified.
-2. Travel time from the pickup point via **Amazon Location route matrix** (fallback: straight-line distance).
-3. Score = travel time + penalty for low expected free beds + penalty for low trust. Top 3 returned, each with a one-line reason.
+## 5. Suitability (hard constraints) vs ranking (preferences)
 
-### 5.4 Referral flow
-1. Volunteer enters location (map pin / "use my location") and needs (chips; optional free text in Hindi or English).
-2. Optional: **Amazon Bedrock** (a small model) turns free text into needs chips. Output is validated against the allowed chip list; if Bedrock is off or wrong, the chips are filled in by hand.
-3. Volunteer picks a shelter → a referral is created in DynamoDB with a short **hold** (conditional write so two volunteers cannot both claim the last beds at a near-full shelter).
-4. A **caretaker view** (separate URL, clearly marked "simulated caretaker") shows the incoming referral with Confirm / Full / No answer.
-5. Decline or no answer within N minutes → **automatic fallback** to the next ranked shelter; every step is written to a referral timeline (audit trail).
-6. Arrival marked → handoff complete.
+### 5.1 Person needs (intake, no identity)
+Gender category (man / woman / transgender / unknown), accompanying children, needs step-free/wheelchair access, seeking de-addiction support, notes (free text, not stored beyond the referral, never logged).
 
-### 5.5 City-tonight view
-Map of all shelters coloured by state (underused / near full / overcrowded / unverified), with headline numbers from the real report. This is the opening shot of the video.
+### 5.2 Hard constraints → each shelter is `eligible | ineligible | unknown` for this person
+| Need | Eligible only if | Unknown when |
+|---|---|---|
+| Woman | labelled women-only or family | label absent (most shelters) |
+| Woman + child | labelled family or women-only (children allowed not stated → unknown) | label absent |
+| Wheelchair access | explicitly labelled handicapped/accessible | anything else (floor hints are **not** evidence) |
+| De-addiction | labelled de-addiction (others remain eligible-unknown for basic shelter) | — |
+| Man | not labelled women-only/family-only | — |
+Seasonal (summer) shelters and shelters with no location are excluded.
 
-### 5.6 Architecture
+### 5.3 Evidence tiers per candidate
+- **A — Recent report**: last night reported, not over capacity, ≥ k spare by that count.
+- **B — Historical only**: no report last night; ≥ 3 reported nights in last 7. Used only to order who to call.
+- **C — No evidence**: no reports in 7 nights.
+- Over-capacity on recent nights is a separate warning flag.
+
+### 5.4 Ranking (deterministic, explained)
+1. Filter to `eligible` (then, separately, `unknown` suitability — shown as "call to confirm suitability").
+2. Shortlist ≤ 8 by straight-line distance; Amazon Location route matrix (≤ 1 × 8 elements) for drive time; fallback to straight-line if the API fails.
+3. Order: evidence tier (A before B before C) → no recent over-capacity → drive time → spare by last report. Each candidate carries plain reasons ("3.1 km · 9 min · last count 13/110 for 16 Dec, filed 10:02").
+4. **Outcome**: `RECOMMEND` (≥1 eligible tier-A within 30 min), `CONFIRM_FIRST` (only tier-B or unknown suitability), or `ABSTAIN` ("not enough evidence: call DUSIB control room") with the closest options listed for calling.
+Bedrock (if unblocked) only converts free text into intake fields, which the volunteer confirms; it never sees or ranks shelters.
+
+## 6. Referral workflow (real state machine)
+States: `PENDING_CONFIRMATION → CONFIRMED → ARRIVED` with exits `DECLINED`, `EXPIRED`, `CANCELLED`; on `DECLINED/EXPIRED` the system proposes the next candidate (`FALLBACK`), and the volunteer accepts with one tap.
+- **Holds**: creating a referral places a hold on the shelter with an explicit `expires_at`; at most N concurrent holds per shelter derived from last-report spare (or 1 for tier B). DynamoDB `TransactWriteItems` with condition expressions prevents over-claiming; every write checks `expires_at` against now (TTL is only for cleanup).
+- **Timeouts**: an EventBridge Scheduler one-time schedule fires at `expires_at` to expire and trigger fallback; reads also lazily expire. Demo mode uses short timeouts (configurable per workspace).
+- **Idempotency**: every mutating request carries an `Idempotency-Key`; replays return the original result.
+- **Audit**: append-only events (who/role, action, from→to state, timestamp, reason) shown as a timeline.
+- **Simulated caretaker**: a caretaker session scoped to one shelter sees incoming referrals and can Confirm / Full / No answer; these call the same API and drive the same transitions.
+
+## 7. Access, sessions and privacy
+- Public: read-only city view and shelter details (no contacts).
+- Volunteer and caretaker actions require an authenticated, role-scoped session (mechanism: **pending team decision**, see DECISIONS.md D-07). Each demo workspace is isolated so judges' trials don't collide.
+- No names, phone numbers, photos or exact pickup addresses of people are stored; pickup location is rounded (~100 m) and referrals auto-purge after 7 days.
+- Logs: structured, no request bodies, 3-day retention.
+
+## 8. Architecture
 
 ```
-EventBridge Scheduler ─► Lambda: ingest ─► S3 (raw HTML, private)
-                                   │      └► Amazon Location (geocode)
-                                   ▼
-                              DynamoDB (shelters, nightly counts, referrals)
-                                   ▲
-Web app (React + Vite, MapLibre + Amazon Location maps) on AWS Amplify Hosting
-        │
-API Gateway (HTTP API) ─► Lambda: api  (rank, referrals, caretaker actions)
-                              ├► Amazon Location (route matrix)
-                              └► Amazon Bedrock (optional intake parsing)
+EventBridge Scheduler ─► Lambda ingest ─► S3 (sanitised snapshots, 30-day lifecycle)
+                                │       └► Amazon Location (Stored geocodes, one-off)
+                                ▼
+                     DynamoDB (shelters, nights, snapshots, referrals, holds, events)
+                                ▲
+Vercel (React + Vite + TS, Tailwind, shadcn/ui, MapLibre) ──► API Gateway HTTP API
+                                                                (throttled, CORS = Vercel origin, JWT auth)
+                                                                 └► Lambda api
+                                                                     ├► Amazon Location route matrix (shortlist only)
+                                                                     ├► EventBridge Scheduler (referral timeouts)
+                                                                     └► Bedrock (flagged off; intake only)
 ```
+Infra: AWS SAM. Python 3.12 Lambdas (pydantic validation). Map tiles: Amazon Location Maps via a restricted API key (referrer-limited to the Vercel domain, maps-only actions) with required attribution — or open tiles if attribution/terms don't fit (to verify before UI build).
 
-Infra as code with **AWS SAM** (open-source AWS tool). Backend in Python 3.12; frontend in TypeScript.
+## 9. Reliability and cost controls
+API throttling (5 req/s, burst 10); per-function reserved concurrency within the account's 10; bounded external calls (timeouts, retries ≤1, shortlist ≤8); last-known-good fallback; structured error bodies `{error:{code,message,retryable}}`; CloudWatch log retention 3 days; S3 lifecycle; DynamoDB on-demand; AWS Budgets alerts at $5/$20/$50 of credit usage; documented `make teardown` (sam delete + bucket emptying).
 
-## 6. Decided by the user
-- Idea: WarmHandoff with suitability + stale-data routing (approach C).
-- AWS region ap-southeast-2; sign-in via `aws login` browser flow.
-- Commits: no Claude/AI attribution; commit and push automatically.
-- Both teammates are 2027/2028 graduates and student-verified.
+## 10. Engineering workflow
+Tests (pytest: parser on saved fixtures, validation, suitability, ranking, state machine, concurrency; vitest for UI logic; Playwright end-to-end) + gitleaks secret scanning + GitHub Actions CI on every push. Local pre-commit runs tests and gitleaks before each automatic commit/push. Every major UI requires an approved mockup first.
 
-## 7. Builder's calls (stated, correctable)
-- React + Vite SPA rather than Next.js: no server rendering needed, simpler Amplify static hosting.
-- Python for Lambdas: best HTML parsing and quickest to write.
-- No login for the demo; write endpoints rate-limited and demo data resettable.
-- Ingest every 3 hours; history starts accumulating today (the page itself carries 7 days).
-- Fallback timeout: 5 minutes in real mode, 20 seconds in demo mode.
-- Name stays "WarmHandoff" unless the user picks another.
+## 11. Optional / later (only if they add real value and stay free)
+Hindi intake via Bedrock once unblocked; Hindi voice narration via ElevenLabs for the video only. Neither is on the critical path.
 
-## 8. Plan by day
-- **Thu 17:** repo, AWS access, ingest Lambda + parser + DynamoDB, trust model, ranking API with tests.
-- **Fri 18:** frontend (intake → results → referral → caretaker view), map, deploy live on Amplify.
-- **Sat 19:** fallback + timeline, city-tonight view, Bedrock intake, polish, record first video cut.
-- **Sun 20:** final video, writeup (incl. AI-tool disclosure), Builder Center blog post, buffer. Submit by evening, not at midnight.
-
-## 9. Risks
-- DUSIB site changes or goes down → last S3 snapshot + committed sanitised sample keep the app working.
-- Geocoding misses → hand-check the shelters near the demo locations; label approximate ones.
-- Bedrock model access in ap-southeast-2 → feature is optional by design.
-- Time → the referral flow on real data ships first; everything else is cut before it is.
+## 12. Approaches considered
+A. Voice rescue agent — rejected (duplicates DUSIB's app). B. Atomic-reservation-centred WarmHandoff — reservations kept as a safeguard, not the core. **C. Evidence-aware suitability routing + tracked handoff — chosen.** D. Blanket Run — out of scope.

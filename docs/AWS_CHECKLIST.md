@@ -1,0 +1,25 @@
+# AWS / free-tier verification checklist
+
+Checked 17 Dec 2026 with profile `winterhacks`, region ap-southeast-2. ✅ verified · ⚠️ verified with caveat · ⏳ to do · ❓ needs team decision
+
+| Item | Status | Evidence / note |
+|---|---|---|
+| Sign-in and identity | ✅ | `sts get-caller-identity` → project 851859204153, AccountFullAccessRole |
+| Plan and credits | ✅ | `freetier get-account-plan-state` → FREE, **$100.00** remaining, expires 2027-06-15 |
+| Region restriction | ✅ | New AWS experience: all regional resources in ap-southeast-2 only |
+| Lambda | ⚠️ | Account concurrency limit **10** (new account). Keep reserved concurrency small |
+| API Gateway, DynamoDB, S3, EventBridge, CloudFormation | ✅ | Listed for Free plan; list calls succeed |
+| EventBridge Scheduler | ✅ | `scheduler list-schedules` succeeds (0 schedules) |
+| AWS SAM CLI | ✅ | v1.175 installed |
+| Amazon Location geocode | ✅ | Works; quality varies (Kashmere Gate result ~4 km off) |
+| Amazon Location route matrix | ✅ | Works (3.4 km / 427 s test). Quota 100 req/s. Billed per origin×destination |
+| Amazon Location storage terms | ⚠️ | Long-term storage requires `intendedUse=Stored` (higher price tier) |
+| Amazon Location free allowance | ⚠️ | 3 months: 20k geocodes, 10k routes, 500k tiles per month (pricing page) |
+| Amazon Location map tiles + attribution on Vercel | ⏳ | Verify key restrictions and attribution text before UI build |
+| Bedrock | ⚠️ | Models listed but invocation "Operation not allowed" / NOT_AUTHORIZED. Team to raise support case |
+| AWS Budgets | ❓ | None configured. Proposal: alerts at $5 / $20 / $50 to a team email (needs email) |
+| Log retention | ⏳ | Set 3 days on every log group in the SAM template |
+| API throttling / CORS | ⏳ | 5 rps, burst 10; CORS = Vercel production domain |
+| Teardown | ⏳ | `scripts/teardown.ps1`: empty buckets, `sam delete`, delete schedules |
+| Vercel Hobby | ⏳ | Confirm team account and project; non-commercial use is fine for a hackathon |
+| GitHub | ✅ | Private repo ANIRUDDH-001/warmhandoff; to be made public before submission |

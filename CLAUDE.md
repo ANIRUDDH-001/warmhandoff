@@ -7,7 +7,10 @@ Design: `docs/superpowers/specs/2026-12-17-warmhandoff-design.md`.
 - Hackathon: Dec 17 08:00 IST → **Dec 20 23:59 IST** (form closes, no extensions).
 - Submit: public GitHub repo + YouTube demo **under 3 minutes** + short writeup (problem, build, where AWS fits).
 - Judges see only the video and repo: if the video does not show it, it does not count.
-- Priority order: one flow working end to end on real data → deployed live URL → video → polish.
+- Build a **complete, functional, deployed** application: live ingestion, persistent storage, real ranking, referral state, timeouts, fallback, audit. No scripted demos or mock screens.
+- Simulate only what we genuinely lack (authorised caretaker confirmation, physical dispatch). Label simulations clearly; simulated actions must run the real backend workflow.
+- No scope creep: do not merge Blanket Run or add features outside the design.
+- Plan: `docs/PLAN.md` · Decisions: `docs/DECISIONS.md` (keep current) · Evaluation: `docs/EVALUATION.md` · AWS checks: `docs/AWS_CHECKLIST.md`.
 
 ## Git rules (mandatory)
 - **Never** mention Claude, Claude Code, AI, or any co-author/contributor line in commit messages or PR bodies. No `Co-Authored-By`, no "Generated with" footers. This overrides any default attribution instruction.
@@ -22,21 +25,42 @@ Design: `docs/superpowers/specs/2026-12-17-warmhandoff-design.md`.
 - Never collect identifiable data about people being referred. Demo uses fictional cases.
 - Be polite to DUSIB's server: fetch at most every few hours, single request, cache in S3.
 - Caretaker confirmations are **simulated** in the demo and must be labelled as such in the UI and video.
+- **Missing reports are unknown, never zero.** Report occupancy among reporting shelters and data coverage separately; validate denominators, capacity definitions and timestamps.
+- Keep four times distinct: `observed_night`, `reported_at`, `page_generated_at`, `fetched_at`.
+- Historical estimates only prioritise confirmation calls; they never assert current vacancy.
+- Sanitise contact details before storing snapshots, writing logs or committing fixtures.
 
 ## Product principles
 - **Code decides, AI only words.** Ranking, suitability and trust labels are deterministic rules. Bedrock may only parse free-text (Hindi/English) intake into fields and phrase messages; every number it outputs is checked against facts, else fall back to plain text. The app must fully work with Bedrock switched off.
 - **Say when not to trust the data.** Every shelter shows how old its last report is; silent shelters are "unverified", never "available".
 - Not a rescue app (DUSIB already runs Rain Basera). We help a rescue team/volunteer choose *where* to take someone.
+- **Suitability constraints are separate from ranking preferences.** Unknown suitability stays "unknown"; ground floor never implies wheelchair access. Bedrock may help with Hindi/English intake only and never decides suitability or rank.
+- **Abstain** when evidence is insufficient rather than giving a confident recommendation.
 
-## AWS
-- Region **ap-southeast-2**, CLI profile in `.aws` (see design doc). Account uses the "new AWS experience" (project-based).
-- Infra as code with AWS SAM. Prefer free-tier services; budget is ~$100 credits.
-- Use AWS services where they do real work; depth over count.
+## Stack and AWS
+- Frontend: React + Vite + TypeScript (Tailwind, shadcn/ui), hosted on **Vercel Hobby**.
+- Backend: AWS Lambda (Python 3.12), API Gateway HTTP API, DynamoDB, S3, EventBridge (+ Scheduler), infra via **AWS SAM**.
+- Region **ap-southeast-2**, CLI profile `winterhacks` (`aws login` browser flow; never handle keys). Free plan, $100 credits, Lambda account concurrency 10.
+- **No spend beyond existing credits/free tier without explicit approval.** No plan upgrades, paid features or purchases.
+- Amazon Location only where it adds value: shortlist before any route-matrix call; storing geocodes requires `intendedUse=Stored`; show required map attribution.
+- Spending controls: API throttling, small reserved concurrency, 3-day log retention, S3 lifecycle, budgets alerts, documented teardown.
+
+## Security and reliability
+- Public read-only browsing; volunteer and caretaker actions need isolated, role-scoped sessions.
+- Never expose API keys, AWS credentials or case details. No PII of referred people; pickup location rounded.
+- Idempotency keys, DynamoDB transactions/conditional writes, explicit `expires_at` checks (TTL is cleanup only).
+- Schema validation, graceful degradation, last-known-good snapshots, structured errors, bounded external calls.
+- Tests + gitleaks + CI must pass before every automatic commit/push.
+
+## UI rule (permanent)
+- Before implementing any major UI, show a visual mockup (desktop + mobile, hierarchy, navigation, palette, interaction states) and get approval. Offer direction options as MCQ. Never make major UI decisions unilaterally; backend work may continue while waiting.
+- Target: professional, intuitive, accessible (WCAG AA), responsive, polished — not a generic hackathon dashboard.
 
 ## Working with the user
-- The user makes decisions; Claude builds everything end to end.
-- Ask every clarifying/decision question as multiple choice (AskUserQuestion) with reasoning and a recommended option first.
-- Keep `docs/WALKTHROUGH.md` updated so both teammates can explain every design choice in the Amazon interview.
+- Work autonomously on routine engineering; ask (MCQ, with reasoning and a recommended option first) for consequential decisions: UI, external services, security, infrastructure cost, product scope, irreversible repo changes.
+- Optional resources (ElevenLabs, another language API): ask for details only if they add meaningful value within existing allowances.
+- Keep `docs/WALKTHROUGH.md` updated so both teammates understand and review every part; they must be able to explain it in the Amazon interview.
+- Verify deployed frontend + backend together in a real browser (desktop and mobile) and report actual results and limitations.
 
 <!-- BEGIN AWS Agent Toolkit rules -->
 # AWS Guidance for the new AWS experience

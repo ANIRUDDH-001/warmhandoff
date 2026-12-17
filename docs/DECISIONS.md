@@ -1,0 +1,15 @@
+# Decision log
+
+| ID | Date | Decision | By | Why |
+|---|---|---|---|---|
+| D-01 | 17 Dec | Build WarmHandoff (evidence-aware shelter referral + handoff) for Winter Hacks | Team | Real public data; DUSIB's own app already covers rescue reporting, so we build the decision layer |
+| D-02 | 17 Dec | Rejected voice rescue agent, Pala frost alerts, Andaaz Se, Blanket Run | Team | Duplication / unverified novelty / crowding / no real data |
+| D-03 | 17 Dec | Missing reports are unknown, not zero; occupancy reported among reporting shelters with coverage shown separately | Team | Correct denominators (38.0% among reporting, 73.3% capacity coverage on 16 Dec) |
+| D-04 | 17 Dec | Suitability = hard constraints with yes/no/unknown evidence; ranking preferences separate; floor ≠ accessibility | Team | Avoid unsafe referrals from heuristics |
+| D-05 | 17 Dec | Frontend on Vercel Hobby; backend Lambda + API Gateway + DynamoDB + S3 + EventBridge via SAM | Team | Team requirement |
+| D-06 | 17 Dec | Bedrock off behind a flag; team to raise AWS support case; retry before Sat | Team | Invocation blocked on the Free-plan project |
+| D-07 | — | Volunteer/caretaker auth mechanism | **Pending** | Options: Cognito user pool with groups vs. server-issued signed demo sessions |
+| D-08 | 17 Dec | AWS region ap-southeast-2, profile `winterhacks`; no plan upgrade or paid features without approval | Team | Free plan, $100 credits |
+| D-09 | 17 Dec | Stored geocodes only for shelters lacking DUSIB coordinates (`intendedUse=Stored`), one-off | Builder (needs cost OK) | Location terms forbid storing non-Stored results |
+| D-10 | 17 Dec | No Claude/AI attribution in commits; AI-tool disclosure in the writeup | Team | Team rule + hackathon rule |
+| D-11 | 17 Dec | Every major UI needs an approved mockup first | Team | Permanent rule |
