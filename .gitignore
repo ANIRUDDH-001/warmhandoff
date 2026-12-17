@@ -24,3 +24,9 @@ Thumbs.db
 .vscode/
 .idea/
 backend/samconfig.toml
+.env.*
+!.env.example
+*.local
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/

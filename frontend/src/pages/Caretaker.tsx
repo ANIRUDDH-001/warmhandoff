@@ -1,0 +1,153 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { api, ApiError, currentWorkspace } from "../api";
+import { Empty, ErrorState, Icon, Loading, SimTag } from "../components/ui";
+import { categoryName, clock, countdown, shortName } from "../format";
+import type { Referral } from "../types";
+
+const REASONS = ["Full tonight", "Doesn't suit this group", "Closed tonight"];
+
+export default function CaretakerPage() {
+  const [list, setList] = useState<Referral[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const hasWs = !!currentWorkspace();
+
+  const load = useCallback(
+    () =>
+      api.caretaker.list().then(
+        (x) => {
+          setList(x.referrals.filter((r) => r.state === "REQUESTED" || r.state === "HELD"));
+          setErr(null);
+        },
+        (e) => setErr(e instanceof ApiError ? e.message : "Couldn't load requests."),
+      ),
+    [],
+  );
+
+  useEffect(() => {
+    if (!hasWs) {
+      setList([]);
+      return;
+    }
+    load();
+    const t = setInterval(load, 4000);
+    return () => clearInterval(t);
+  }, [hasWs, load]);
+
+  return (
+    <div className="l-page">
+      <div className="ct-banner" role="note">
+        <Icon name="sim" size={20} />
+        <div>
+          <b>Simulated shelter view.</b> WarmHandoff has no authorised link to real caretakers yet, so in this demo you play the caretaker.
+          Your answers go through the same backend as a real reply (holds, place counts, timeouts and audit), and every one is marked as simulated.
+        </div>
+      </div>
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <h1 className="t">Incoming requests <SimTag /></h1>
+      </div>
+
+      {err && !list && <ErrorState message={err} onRetry={load} />}
+      {!list && !err && <Loading label="Loading requests…" />}
+      {list && list.length === 0 && (
+        <div className="card">
+          <Empty title="No open requests" action={<Link className="btn btn-quiet" to="/new">Make a referral first</Link>}>
+            Requests from this browser's demo workspace appear here.
+          </Empty>
+        </div>
+      )}
+      {list?.map((r) => <RequestCard key={r.id + r.version} r={r} onChange={load} />)}
+    </div>
+  );
+}
+
+function RequestCard({ r, onChange }: { r: Referral; onChange: () => void }) {
+  const [free, setFree] = useState(String(Math.max(r.places, 2)));
+  const [savedFree, setSavedFree] = useState<number | null>(null);
+  const [minutes, setMinutes] = useState(30);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [left, setLeft] = useState(r.seconds_left ?? 0);
+
+  useEffect(() => {
+    const start = Date.now();
+    const base = r.seconds_left ?? 0;
+    const t = setInterval(() => setLeft(Math.max(0, base - (Date.now() - start) / 1000)), 1000);
+    return () => clearInterval(t);
+  }, [r.seconds_left]);
+
+  const run = async (name: string, fn: () => Promise<unknown>) => {
+    setBusy(name);
+    setMsg(null);
+    try {
+      await fn();
+      onChange();
+    } catch (e) {
+      setMsg(e instanceof ApiError ? e.message : "Couldn't reach the server.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const savePlaces = () => {
+    const n = Number(free);
+    if (!Number.isInteger(n) || n < 0 || n > 500) return setMsg("Enter a whole number from 0 to 500.");
+    run("places", async () => {
+      await api.caretaker.places(r.current.code, n);
+      setSavedFree(n);
+    });
+  };
+
+  return (
+    <article className="card pad ct-card rise" aria-labelledby={`ct-${r.id}`}>
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <h2 id={`ct-${r.id}`} className="sec" style={{ margin: 0 }}>{shortName(r.current.name)} · code {r.current.code}</h2>
+        <span className={`pill ${r.state}`}>{r.state === "HELD" ? `Held until ${clock(r.expires_at)}` : `Reply within ${countdown(left)}`}</span>
+      </div>
+      <p style={{ marginTop: 8 }}>
+        <b>{r.places === 1 ? "1 person" : `${r.places} people`}</b>: {r.intake.people.map((p) => categoryName[p.category]).join(", ")}
+        {r.current.eta_s !== null && <> · about {Math.round(r.current.eta_s / 60)} min away</>}
+      </p>
+      {r.intake.people.some((p) => p.wheelchair === "yes") && <p className="small">Someone uses a wheelchair or can't use stairs.</p>}
+      {r.intake.people.some((p) => p.unwell === "yes") && <p className="small">Someone is unwell.</p>}
+      {r.intake.note && <p className="small muted">Note: {r.intake.note}</p>}
+
+      {r.state === "REQUESTED" && (
+        <div className="stack" style={{ marginTop: 14 }}>
+          <div className="row">
+            <label htmlFor={`free-${r.id}`} className="lbl">Free places right now</label>
+            <input id={`free-${r.id}`} className="textarea" style={{ minHeight: 40, width: 90 }} inputMode="numeric" value={free} onChange={(e) => setFree(e.target.value)} />
+            <button className="btn btn-quiet btn-sm" disabled={!!busy} onClick={savePlaces}>{busy === "places" ? "Saving…" : "Save"}</button>
+            {savedFree !== null && <span className="small muted">Saved: {savedFree} free</span>}
+          </div>
+          <div className="row">
+            <label htmlFor={`min-${r.id}`} className="lbl">Hold for</label>
+            <select id={`min-${r.id}`} className="textarea" style={{ minHeight: 40, width: 130 }} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
+              {[5, 15, 30, 45, 60].map((m) => <option key={m} value={m}>{m} minutes</option>)}
+            </select>
+            <button className="btn btn-sim" disabled={!!busy} onClick={() => run("confirm", () => api.caretaker.act(r.id, "confirm", { hold_minutes: minutes }))}>
+              {busy === "confirm" ? "Holding…" : `Hold ${r.places} place${r.places === 1 ? "" : "s"}`}
+            </button>
+          </div>
+          <div className="row">
+            <span className="lbl">Or decline:</span>
+            {REASONS.map((reason) => (
+              <button key={reason} className="chip" disabled={!!busy} onClick={() => run("decline", () => api.caretaker.act(r.id, "decline", { reason }))}>{reason}</button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {r.state === "HELD" && (
+        <div className="row" style={{ marginTop: 14 }}>
+          <button className="btn btn-sim" disabled={!!busy} onClick={() => run("arrived", () => api.caretaker.act(r.id, "arrived"))}>{busy === "arrived" ? "Saving…" : "Mark as arrived"}</button>
+          {r.extension === "requested" && (
+            <button className="btn btn-quiet" disabled={!!busy} onClick={() => run("extend", () => api.caretaker.act(r.id, "extend"))}>Give 15 more minutes</button>
+          )}
+          {r.extension === "granted" && <span className="small muted">Extension given</span>}
+        </div>
+      )}
+      {msg && <p className="errbox" role="alert" style={{ marginTop: 10 }}>{msg}</p>}
+    </article>
+  );
+}
