@@ -1,0 +1,25 @@
+﻿# secrets & local
+.env
+.env.*
+!.env.example
+.aws/
+*.pem
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+# node
+node_modules/
+dist/
+# sam
+.aws-sam/
+samconfig.local.toml
+# raw scraped data (may contain contact details)
+data/raw/
+*.html.raw
+# os/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
