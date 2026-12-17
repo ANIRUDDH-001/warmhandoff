@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WarmHandoff — UI directions (mockups)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700;800&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Devanagari:wght@400;600&family=Public+Sans:wght@400;600;800;900&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,sans-serif;background:#d9dde3;color:#1b1f27}
+  .doc{max-width:1500px;margin:0 auto;padding:32px 28px 80px}
+  .doc>h1{font:800 30px/1.2 "Public Sans",sans-serif;margin-bottom:6px}
+  .doc>p.lead{max-width:76ch;line-height:1.55;margin-bottom:22px;color:#39404d}
+  nav.tabs{display:flex;gap:8px;position:sticky;top:0;background:#d9dde3;padding:10px 0;z-index:5;flex-wrap:wrap}
+  nav.tabs a{font:600 15px "Public Sans",sans-serif;padding:9px 14px;border-radius:8px;background:#fff;color:#1b1f27;text-decoration:none;border:1px solid #b9c0ca}
+  nav.tabs a:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
+  section.dir{margin-top:34px;padding:26px;border-radius:14px;background:#c9ced6}
+  section.dir>header h2{font:800 24px "Public Sans",sans-serif}
+  section.dir>header p{max-width:80ch;line-height:1.55;margin:6px 0 16px;color:#2c323d}
+  .swatches{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+  .sw{width:150px;border-radius:8px;overflow:hidden;background:#fff;font:13px/1.35 "Public Sans",sans-serif}
+  .sw i{display:block;height:46px}
+  .sw span{display:block;padding:6px 8px}
+  .frame-label{font:600 13px "Public Sans",sans-serif;color:#39404d;margin:0 0 6px 2px}
+  .desk{width:1040px;max-width:100%;height:640px;border-radius:12px;overflow:hidden;box-shadow:0 18px 40px rgba(20,25,35,.25)}
+  .phone{width:340px;height:720px;border-radius:34px;overflow:hidden;box-shadow:0 18px 40px rgba(20,25,35,.25);border:10px solid #151922}
+  .phones{display:flex;gap:22px;flex-wrap:wrap;margin-top:22px}
+  .note{font:14px/1.5 "Public Sans",sans-serif;color:#2c323d;max-width:80ch;margin-top:18px}
+
+  /* ============ A · LANTERN ============ */
+  .A{--night:#121a33;--deep:#0d142a;--panel:#1a2444;--line:#2c3a66;--ink:#eef1fb;--mute:#a9b3d1;--lamp:#f3a93c;--lampsoft:rgba(243,169,60,.16);--ok:#7dd3a8;--warn:#f08a7e;--unk:#b7a6f2;
+      font-family:"Atkinson Hyperlegible Next",system-ui,sans-serif;background:var(--night);color:var(--ink)}
+  .A .top{display:flex;align-items:center;gap:16px;padding:14px 22px;border-bottom:1px solid var(--line)}
+  .A .brand{font-weight:800;font-size:19px;letter-spacing:.2px}
+  .A .brand b{color:var(--lamp)}
+  .A .top .meta{color:var(--mute);font-size:14px}
+  .A .top .role{margin-left:auto;font-size:14px;padding:6px 10px;border:1px solid var(--line);border-radius:999px}
+  .A .split{display:grid;grid-template-columns:420px 1fr;height:calc(100% - 55px)}
+  .A .side{padding:18px 20px;overflow:hidden;border-right:1px solid var(--line);background:var(--deep)}
+  .A h3{font-size:22px;font-weight:700;line-height:1.25;margin-bottom:4px}
+  .A .sub{color:var(--mute);font-size:14.5px;line-height:1.45;margin-bottom:14px}
+  .A .needs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+  .A .chip{font-size:14px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel)}
+  .A .chip.on{border-color:var(--lamp);background:var(--lampsoft)}
+  .A .verdict{border-left:4px solid var(--ok);padding:8px 12px;margin-bottom:12px;background:rgba(125,211,168,.08);font-size:15px;line-height:1.4}
+  .A .cand{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;background:var(--panel)}
+  .A .cand.top1{border-color:var(--lamp);box-shadow:0 0 0 1px var(--lamp) inset}
+  .A .cand h4{font-size:16.5px;font-weight:700;margin-bottom:4px}
+  .A .ev{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;margin-bottom:6px}
+  .A .ev .shape{width:11px;height:11px}
+  .A .evA .shape{background:var(--ok);border-radius:50%}
+  .A .evB .shape{border:2px solid var(--lamp);border-radius:50%}
+  .A .evC .shape{border:2px dashed var(--unk);transform:rotate(45deg)}
+  .A .evA{color:var(--ok)} .A .evB{color:var(--lamp)} .A .evC{color:var(--unk)}
+  .A .facts{font-size:14px;color:var(--mute);line-height:1.5}
+  .A .facts strong{color:var(--ink);font-weight:600}
+  .A .btn{display:inline-block;margin-top:10px;font-weight:700;font-size:15px;font-family:inherit;padding:10px 14px;border-radius:9px;border:0;background:var(--lamp);color:#1c1405;cursor:pointer}
+  .A .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  .A .btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+  .A .ruled{font-size:13.5px;color:var(--mute);margin-top:6px}
+  .A .mapwrap{position:relative;background:radial-gradient(ellipse at 40% 45%,#18234a 0%,#101833 70%)}
+  .A .mapwrap svg{width:100%;height:100%}
+  .A .stats{position:absolute;left:18px;top:16px;max-width:430px;background:rgba(13,20,42,.88);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .A .stats p{font-size:15px;line-height:1.45}
+  .A .stats .big{font-size:26px;font-weight:800;color:var(--lamp)}
+  .A .stats small{display:block;color:var(--mute);font-size:13px;margin-top:6px}
+  .A .legend{position:absolute;right:18px;bottom:16px;background:rgba(13,20,42,.88);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.8}
+  .A .legend .ev{margin:0;display:flex}
+  .A.m .top{padding:12px 16px}
+  .A.m .scr{padding:14px 16px;height:calc(100% - 50px);overflow:hidden}
+  .A .tl{list-style:none;position:relative;margin-top:6px}
+  .A .tl li{position:relative;padding:0 0 14px 26px;font-size:14.5px;line-height:1.4}
+  .A .tl li::before{content:"";position:absolute;left:6px;top:4px;width:10px;height:10px;border-radius:50%;background:var(--line)}
+  .A .tl li::after{content:"";position:absolute;left:10.5px;top:16px;bottom:0;width:1px;background:var(--line)}
+  .A .tl li:last-child::after{display:none}
+  .A .tl li.done::before{background:var(--ok)}
+  .A .tl li.fail::before{background:var(--warn)}
+  .A .tl li.now::before{background:var(--lamp);box-shadow:0 0 0 5px var(--lampsoft)}
+  .A .tl time{color:var(--mute);font-size:13px;display:block}
+  .A .sim{display:block;font-size:13px;font-weight:700;color:var(--unk);border:1px dashed var(--unk);border-radius:8px;padding:6px 10px;margin-bottom:12px}
+  .A .count{font-size:34px;font-weight:800;color:var(--lamp)}
+  .A .stack .btn{display:block;width:100%;text-align:center;margin-top:10px;padding:14px}
+  .A .stack .btn.warn{background:transparent;border:1px solid var(--warn);color:var(--warn)}
+  .A .abst{border-left:4px solid var(--unk);background:rgba(183,166,242,.09);padding:10px 12px;font-size:15px;line-height:1.45;margin-bottom:12px}
+
+  /* ============ B · REGISTER ============ */
+  .B{--paper:#eef1f4;--sheet:#f8f9fb;--ink:#1d2b45;--mute:#56627a;--rule:#c8d0dc;--blue:#2449a8;--stamp:#b3261e;--green:#1f6f4a;--amber:#8a5a00;
+      font-family:"IBM Plex Sans","IBM Plex Sans Devanagari",sans-serif;background:var(--paper);color:var(--ink)}
+  .B .top{display:flex;align-items:baseline;gap:14px;padding:16px 24px;border-bottom:2px solid var(--ink)}
+  .B .brand{font-weight:700;font-size:20px}
+  .B .brand span{font-weight:400;color:var(--mute);font-size:15px;margin-left:8px}
+  .B .grid{display:grid;grid-template-columns:1fr 1fr;height:calc(100% - 58px)}
+  .B .col{padding:20px 24px;overflow:hidden}
+  .B .grid .col+.col{border-left:1px solid var(--rule);background:var(--sheet)}
+  .B h3{font-size:21px;font-weight:600;margin-bottom:4px}
+  .B .sub{color:var(--mute);font-size:14.5px;margin-bottom:14px;line-height:1.45}
+  .B table{width:100%;border-collapse:collapse;font-size:14.5px}
+  .B th{text-align:left;font-weight:600;color:var(--mute);font-size:13px;padding:6px;border-bottom:1px solid var(--ink)}
+  .B td{padding:10px 6px;border-bottom:1px solid var(--rule);vertical-align:top;line-height:1.4}
+  .B tr.pick td{background:#e3eaf8}
+  .B .tag{display:inline-block;font-size:12.5px;font-weight:600;padding:2px 7px;border-radius:4px;border:1.5px solid currentColor}
+  .B .tA{color:var(--green)} .B .tB{color:var(--amber)} .B .tC{color:var(--stamp)}
+  .B .btn{font:600 15px "IBM Plex Sans",sans-serif;padding:10px 14px;border-radius:6px;border:2px solid var(--blue);background:var(--blue);color:#fff}
+  .B .btn.ghost{background:transparent;color:var(--blue)}
+  .B .entry{border:1.5px solid var(--ink);border-radius:4px;background:#fff;padding:16px 18px;position:relative}
+  .B .entry h4{font-size:16px;font-weight:600;margin-bottom:10px}
+  .B .entry ol{list-style:none}
+  .B .entry li{display:grid;grid-template-columns:54px 1fr;gap:8px;padding:7px 0;border-top:1px dashed var(--rule);font-size:14.5px;line-height:1.4}
+  .B .entry li time{color:var(--mute);font-variant-numeric:tabular-nums}
+  .B .stampmark{position:absolute;right:16px;top:12px;transform:rotate(-8deg);border:3px solid var(--green);color:var(--green);font-weight:700;font-size:15px;padding:4px 10px;border-radius:6px}
+  .B.m .top{padding:12px 16px}
+  .B.m .col{padding:14px 16px}
+
+  /* ============ C · ROUTE ============ */
+  .C{--white:#ffffff;--ink:#101828;--mute:#475467;--line:#d0d5dd;--route:#0b5cad;--go:#067647;--hold:#b54708;--stop:#b42318;--unk:#6941c6;
+      font-family:"Public Sans",sans-serif;background:var(--white);color:var(--ink)}
+  .C .top{display:flex;align-items:center;gap:14px;padding:14px 24px;background:var(--route);color:#fff}
+  .C .brand{font-weight:900;font-size:20px;letter-spacing:.2px}
+  .C .top .meta{opacity:.85;font-size:14px}
+  .C .body{display:grid;grid-template-columns:1.1fr 1fr;height:calc(100% - 52px)}
+  .C .pane{padding:22px 26px;overflow:hidden}
+  .C .body .pane+.pane{background:#f5f7fa;border-left:1px solid var(--line)}
+  .C h3{font-size:24px;font-weight:900;line-height:1.2;margin-bottom:6px}
+  .C .sub{color:var(--mute);font-size:15px;margin-bottom:16px;line-height:1.45}
+  .C .stop{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
+  .C .badge{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:900;color:#fff;font-size:17px}
+  .C .bA{background:var(--go)} .C .bC{background:#fff;border:3px dashed var(--unk);color:var(--unk)}
+  .C .stop h4{font-size:17px;font-weight:800}
+  .C .stop p{font-size:14px;color:var(--mute);line-height:1.45}
+  .C .eta{font-weight:900;font-size:20px;text-align:right}
+  .C .eta small{display:block;font-size:12.5px;color:var(--mute);font-weight:600}
+  .C .btn{font:800 15px "Public Sans",sans-serif;padding:12px 16px;border-radius:8px;border:0;background:var(--route);color:#fff}
+  .C .line{position:relative;padding-left:34px;margin-top:8px}
+  .C .line::before{content:"";position:absolute;left:12px;top:6px;bottom:6px;width:6px;background:var(--route);border-radius:3px}
+  .C .st{position:relative;padding:0 0 18px;font-size:15px;line-height:1.4}
+  .C .st::before{content:"";position:absolute;left:-29px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid var(--route)}
+  .C .st.x::before{border-color:var(--stop)}
+  .C .st.ok::before{background:var(--go);border-color:var(--go)}
+  .C .st time{display:block;color:var(--mute);font-size:13px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="doc">
+  <h1>WarmHandoff: three UI directions</h1>
+  <p class="lead">These are static mockups for choosing a direction. Each one shows the same case: a volunteer near Kashmere Gate at 01:10 with a woman and her child. Shelter names, capacities, counts and reporting gaps are real, taken from DUSIB's report for the night of 16 Dec (filed the morning of 17 Dec). Distances, travel times and referral times are made up for illustration until routing is built. Every status is shown by a shape or word as well as colour. None of this is built yet.</p>
+  <nav class="tabs" aria-label="Directions">
+    <a href="#dirA">A · Lantern (night)</a><a href="#dirB">B · Register (paper)</a><a href="#dirC">C · Route (signage)</a>
+  </nav>
+
+  <section class="dir" id="dirA">
+    <header><h2>A · Lantern</h2><p>Built for a phone at 1 AM on a cold street. Deep indigo night, one warm streetlamp amber reserved for the next action, so tired eyes always find what to press. The map is the memorable part: shelters glow like streetlamps, brighter where the evidence is stronger. Type: Atkinson Hyperlegible Next, designed for low-vision legibility.</p></header>
+    <div class="swatches">
+      <div class="sw"><i style="background:#121a33"></i><span>Night #121A33<br>background</span></div>
+      <div class="sw"><i style="background:#1a2444"></i><span>Panel #1A2444</span></div>
+      <div class="sw"><i style="background:#f3a93c"></i><span>Lamp #F3A93C<br>primary action only</span></div>
+      <div class="sw"><i style="background:#7dd3a8"></i><span>Reported #7DD3A8<br>filled circle</span></div>
+      <div class="sw"><i style="background:#b7a6f2"></i><span>No evidence #B7A6F2<br>dashed diamond</span></div>
+      <div class="sw"><i style="background:#f08a7e"></i><span>Warning #F08A7E</span></div>
+    </div>
+    <p class="frame-label">Desktop: volunteer view, intake done, recommendations beside the city map</p>
+    <div class="desk A">
+      <div class="top"><span class="brand">Warm<b>Handoff</b></span><span class="meta">Delhi night shelters · counts for night of 16 Dec, filed 17 Dec 07:22–13:05</span><span class="role">Volunteer · Team North-2</span></div>
+      <div class="split">
+        <div class="side">
+          <h3>Where to take her tonight</h3>
+          <p class="sub">Pickup near Kashmere Gate (rounded to 100 m) · 01:10</p>
+          <div class="needs"><span class="chip on">Woman</span><span class="chip on">With 1 child</span><span class="chip">Wheelchair</span><span class="chip">De-addiction</span><span class="chip">Edit</span></div>
+          <div class="verdict"><strong>Recommended, with confirmation.</strong> One suitable shelter reported last night with space. Call before you travel.</div>
+          <div class="cand top1">
+            <div class="ev evA"><i class="shape"></i>Reported last night</div>
+            <h4>Ladies Shelter, Community Hall, Regharpura</h4>
+            <p class="facts"><strong>13 of 110</strong> beds used on 16 Dec · filed 17 Dec 10:02<br>Women-only (DUSIB label) · children not stated<br><strong>6.8 km · 18 min</strong> by road</p>
+            <button class="btn">Request this shelter</button> <button class="btn ghost">Why this?</button>
+          </div>
+          <div class="cand">
+            <div class="ev evC"><i class="shape"></i>No reports in 7 nights</div>
+            <h4>Kabir Basti, near Subzi Mandi PS (Women)</h4>
+            <p class="facts">Women-only · <strong>4.1 km · 12 min</strong><br>Can't tell if it's open. Call first.</p>
+          </div>
+          <p class="ruled">General shelters set aside because they don't say whether they take women. <u>Show them</u></p>
+        </div>
+        <div class="mapwrap">
+          <svg viewBox="0 0 620 585" role="img" aria-label="Map of Delhi shelters">
+            <defs><radialGradient id="glow"><stop offset="0" stop-color="#f3a93c" stop-opacity=".55"/><stop offset="1" stop-color="#f3a93c" stop-opacity="0"/></radialGradient>
+            <radialGradient id="glowg"><stop offset="0" stop-color="#7dd3a8" stop-opacity=".45"/><stop offset="1" stop-color="#7dd3a8" stop-opacity="0"/></radialGradient></defs>
+            <path d="M420 0 C 400 90, 450 160, 430 240 S 380 380, 420 470 S 470 560, 450 585" stroke="#24457a" stroke-width="16" fill="none" opacity=".8"/>
+            <path d="M60 120 L560 160 M40 330 L600 300 M210 20 L250 580 M120 500 L560 460" stroke="#1e2b52" stroke-width="3" fill="none"/>
+            <circle cx="300" cy="215" r="34" fill="url(#glowg)"/><circle cx="300" cy="215" r="6" fill="#7dd3a8"/>
+            <circle cx="330" cy="250" r="26" fill="url(#glowg)"/><circle cx="330" cy="250" r="5" fill="#7dd3a8"/>
+            <circle cx="250" cy="300" r="24" fill="url(#glowg)"/><circle cx="250" cy="300" r="5" fill="#7dd3a8"/>
+            <circle cx="180" cy="230" r="5" fill="none" stroke="#f3a93c" stroke-width="2"/>
+            <circle cx="380" cy="330" r="5" fill="none" stroke="#f3a93c" stroke-width="2"/>
+            <rect x="340" y="180" width="9" height="9" fill="none" stroke="#b7a6f2" stroke-width="2" stroke-dasharray="3 2" transform="rotate(45 344 184)"/>
+            <rect x="150" y="380" width="9" height="9" fill="none" stroke="#b7a6f2" stroke-width="2" stroke-dasharray="3 2" transform="rotate(45 154 384)"/>
+            <circle cx="315" cy="232" r="7" fill="#f08a7e"/><path d="M309 232h12" stroke="#121a33" stroke-width="2.5"/>
+            <circle cx="358" cy="196" r="9" fill="#f3a93c" stroke="#fff" stroke-width="3"/>
+            <circle cx="236" cy="262" r="48" fill="url(#glow)"/><circle cx="236" cy="262" r="9" fill="#7dd3a8" stroke="#f3a93c" stroke-width="3"/>
+            <path d="M358 196 C 320 210, 280 235, 236 262" stroke="#f3a93c" stroke-width="3" stroke-dasharray="7 6" fill="none"/>
+            <text x="372" y="190" fill="#eef1fb" font-size="13">Pickup</text>
+            <text x="160" y="250" fill="#eef1fb" font-size="13">Regharpura</text>
+          </svg>
+          <div class="stats"><p><span class="big">38%</span> of beds were used last night, among the <strong>240 of 382</strong> shelters that reported (73% of capacity).</p><p style="margin-top:6px">Tents that reported were 96% full.</p><small>Counts describe the night of 16 Dec and were filed the next morning. We don't know about the 142 that didn't report.</small></div>
+          <div class="legend"><div class="ev evA"><i class="shape"></i>Reported last night</div><div class="ev evB"><i class="shape"></i>Earlier reports only</div><div class="ev evC"><i class="shape"></i>No reports in 7 nights</div><div style="color:#f08a7e">⊖ Over capacity recently</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="phones">
+      <div><p class="frame-label">Mobile: abstain state (no suitable shelter reported last night)</p>
+      <div class="phone A m"><div class="top"><span class="brand">Warm<b>Handoff</b></span><span class="role">Volunteer</span></div>
+        <div class="scr"><h3>Where to take her tonight</h3><p class="sub">Near Munirka · Woman</p>
+          <div class="abst"><strong>Not enough evidence to recommend.</strong> Neither nearby shelter for women reported last night. Call one to confirm, or call the DUSIB control room.</div>
+          <div class="cand"><div class="ev evB"><i class="shape"></i>Earlier reports only</div><h4>Munirka near Masjid, R. K. Puram (Ladies)</h4><p class="facts">Last count 16 of 50, night of 15 Dec<br><strong>0.8 km · 4 min</strong></p><button class="btn">Ask to confirm</button></div>
+          <div class="cand"><div class="ev evB"><i class="shape"></i>Earlier reports only</div><h4>Munirka (Family)</h4><p class="facts">Last count 20 of 50, night of 15 Dec<br>Family shelter; single women not stated<br><strong>0.9 km · 4 min</strong></p></div>
+        </div></div></div>
+      <div><p class="frame-label">Mobile: referral timeline with fallback</p>
+      <div class="phone A m"><div class="top"><span class="brand">Warm<b>Handoff</b></span><span class="role">Referral WH-0412</span></div>
+        <div class="scr"><h3>On the way to Regharpura</h3><p class="sub">Bed held until 01:52 · keep this screen open</p>
+          <ol class="tl">
+            <li class="done">Requested Kabir Basti (Women)<time>01:12 · bed hold until 01:27</time></li>
+            <li class="fail">No answer from caretaker<time>01:27 · hold expired automatically</time></li>
+            <li class="done">Switched to next option: Regharpura<time>01:27 · you approved</time></li>
+            <li class="done">Caretaker confirmed a bed <span style="color:#b7a6f2">(simulated)</span><time>01:31</time></li>
+            <li class="now">Travelling · arrive by 01:52<time>18 min by road</time></li>
+            <li>Mark arrived</li>
+          </ol>
+          <button class="btn" style="width:100%">Mark arrived</button><button class="btn ghost" style="width:100%;margin-top:8px">Cancel referral</button>
+        </div></div></div>
+      <div><p class="frame-label">Mobile: simulated caretaker</p>
+      <div class="phone A m"><div class="top"><span class="brand">Warm<b>Handoff</b></span><span class="role">Caretaker</span></div>
+        <div class="scr"><span class="sim">Simulated caretaker. Demo of a step DUSIB staff would do.</span><h3>Ladies Shelter, Regharpura</h3><p class="sub">Incoming referral from Team North-2</p>
+          <div class="cand"><h4>Woman with 1 child</h4><p class="facts">Arriving in about 18 min<br>Hold expires in</p><div class="count">11:42</div></div>
+          <div class="stack"><button class="btn">Confirm a bed</button><button class="btn warn">Shelter is full</button><button class="btn ghost">Can't take: add reason</button></div>
+        </div></div></div>
+    </div>
+    <p class="note"><strong>States shown:</strong> recommended (filled circle), earlier reports only (ring), no evidence (dashed diamond), over capacity (⊖), abstain (violet bar), hold countdown, fallback in timeline, simulated label. Focus rings are white on dark.</p>
+  </section>
+
+  <section class="dir" id="dirB">
+    <header><h2>B · Register</h2><p>Takes its cue from the paper register every shelter keeps. Cool paper, ink-blue type, ruled rows, and a confirmation that lands as a stamp. Calm and documentary, so the audit trail feels trustworthy. Type: IBM Plex Sans with matching Devanagari for Hindi labels. Best in daylight. A dark variant would be extra work.</p></header>
+    <div class="swatches">
+      <div class="sw"><i style="background:#eef1f4"></i><span>Paper #EEF1F4</span></div>
+      <div class="sw"><i style="background:#1d2b45"></i><span>Ink #1D2B45</span></div>
+      <div class="sw"><i style="background:#2449a8"></i><span>Action blue #2449A8</span></div>
+      <div class="sw"><i style="background:#1f6f4a"></i><span>Reported #1F6F4A</span></div>
+      <div class="sw"><i style="background:#8a5a00"></i><span>Earlier only #8A5A00</span></div>
+      <div class="sw"><i style="background:#b3261e"></i><span>Stamp red #B3261E</span></div>
+    </div>
+    <p class="frame-label">Desktop: recommendations as a ruled register, referral entry beside it</p>
+    <div class="desk B">
+      <div class="top"><span class="brand">WarmHandoff<span>रैन बसेरा referrals · Delhi</span></span></div>
+      <div class="grid">
+        <div class="col"><h3>Where to take her tonight</h3><p class="sub">Woman, with 1 child · near Kashmere Gate · 01:10<br>Counts for night of 16 Dec, filed 17 Dec morning.</p>
+          <table><thead><tr><th>Shelter</th><th>Evidence</th><th>Last count</th><th>Road</th></tr></thead>
+          <tbody>
+            <tr class="pick"><td><strong>Ladies Shelter, Regharpura</strong><br>Women-only</td><td><span class="tag tA">● Reported</span></td><td>13 / 110<br><small>16 Dec, filed 10:02</small></td><td>18 min</td></tr>
+            <tr><td><strong>Kabir Basti (Women)</strong><br>Women-only</td><td><span class="tag tC">◇ None in 7 nights</span></td><td>—</td><td>12 min</td></tr>
+            <tr><td><strong>Parda Bagh (Women)</strong><br>De-addiction centre</td><td><span class="tag tB">○ Not suitable</span></td><td>29 / 160</td><td>9 min</td></tr>
+          </tbody></table>
+          <p class="sub" style="margin-top:12px">General shelters set aside because they don't say whether they take women.</p>
+          <button class="btn">Request Regharpura</button> <button class="btn ghost">Why this order?</button>
+        </div>
+        <div class="col"><h3>Referral WH-0412</h3><p class="sub">Every step is recorded and can't be edited.</p>
+          <div class="entry"><span class="stampmark">CONFIRMED 01:31</span><h4>Woman with 1 child → Regharpura</h4>
+            <ol><li><time>01:12</time>Requested Kabir Basti (Women). Bed held until 01:27</li>
+            <li><time>01:27</time>No answer. Hold expired</li>
+            <li><time>01:27</time>Switched to Regharpura (volunteer approved)</li>
+            <li><time>01:31</time>Bed confirmed by caretaker (simulated)</li>
+            <li><time>01:52</time>Arrived</li></ol></div>
+        </div>
+      </div>
+    </div>
+    <div class="phones">
+      <div><p class="frame-label">Mobile: register entry</p>
+      <div class="phone B m"><div class="top"><span class="brand">WarmHandoff</span></div><div class="col">
+        <h3>Referral WH-0412</h3><p class="sub">Bed held until 01:52</p>
+        <div class="entry"><span class="stampmark">CONFIRMED</span><h4>→ Regharpura</h4><ol><li><time>01:12</time>Requested Kabir Basti</li><li><time>01:27</time>No answer. Expired</li><li><time>01:27</time>Switched to Regharpura</li><li><time>01:31</time>Confirmed (simulated)</li></ol></div>
+        <p style="margin-top:14px"><button class="btn" style="width:100%">Mark arrived</button></p></div></div></div>
+    </div>
+  </section>
+
+  <section class="dir" id="dirC">
+    <header><h2>C · Route</h2><p>Reads like Delhi Metro signage: white, bold, blue route bar, numbered stops. Options read as the next stations, and the referral is a line you travel along. Very legible and familiar to Delhi users, but louder and more generic in tone. Type: Public Sans Black for headings.</p></header>
+    <div class="swatches">
+      <div class="sw"><i style="background:#0b5cad"></i><span>Route blue #0B5CAD</span></div>
+      <div class="sw"><i style="background:#067647"></i><span>Go #067647</span></div>
+      <div class="sw"><i style="background:#b54708"></i><span>Hold #B54708</span></div>
+      <div class="sw"><i style="background:#6941c6"></i><span>Unknown #6941C6</span></div>
+      <div class="sw"><i style="background:#b42318"></i><span>Stop #B42318</span></div>
+    </div>
+    <p class="frame-label">Desktop: options as stops, journey on the right</p>
+    <div class="desk C">
+      <div class="top"><span class="brand">WarmHandoff</span><span class="meta">Counts for night of 16 Dec · filed 17 Dec</span></div>
+      <div class="body">
+        <div class="pane"><h3>Where to take her tonight</h3><p class="sub">Woman, with 1 child · near Kashmere Gate</p>
+          <div class="stop"><span class="badge bA">1</span><div><h4>Ladies Shelter, Regharpura</h4><p>Reported last night: 13 of 110 · women-only</p></div><div class="eta">18<small>min</small></div></div>
+          <div class="stop"><span class="badge bC">?</span><div><h4>Kabir Basti (Women)</h4><p>No reports in 7 nights. Call first</p></div><div class="eta">12<small>min</small></div></div>
+          <p class="sub" style="margin-top:14px">General shelters set aside because they don't say whether they take women.</p>
+          <button class="btn">Request Regharpura</button></div>
+        <div class="pane"><h3>Referral WH-0412</h3><p class="sub">Bed held until 01:52</p>
+          <div class="line"><div class="st x">Kabir Basti: no answer<time>01:12 → expired 01:27</time></div><div class="st ok">Regharpura confirmed (simulated)<time>01:31</time></div><div class="st">Travelling<time>arrive by 01:52</time></div><div class="st">Arrived</div></div></div>
+      </div>
+    </div>
+  </section>
+</div>
+</body>
+</html>
