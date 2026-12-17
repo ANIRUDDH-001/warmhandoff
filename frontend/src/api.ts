@@ -1,4 +1,4 @@
-import type { City, Decision, IntakeIn, Option, Referral, ShelterDetail } from "./types";
+import type { City, Decision, IntakeIn, Pool, Referral, ShelterDetail } from "./types";
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
 const VOL = "wh.volunteer";
@@ -103,34 +103,26 @@ export const api = {
     withVolunteer((token) =>
       request<Decision>("POST", "/options", {
         token,
-        body: { people: intake.people, pickup: intake.pickup, note: intake.note || undefined },
+        body: { people: intake.people, pickup: intake.pickup },
       }),
     ),
-  createReferral: (intake: IntakeIn, options: Option[], choice: number, idem: string) =>
+  createReferral: (decisionId: string, choice: number, confirmedSuitability: boolean, idem: string) =>
     withVolunteer((token) =>
       request<Referral>("POST", "/referrals", {
         token,
         idem,
-        body: {
-          intake: { people: intake.people, pickup: intake.pickup, note: intake.note || undefined },
-          options: options.map((o) => ({
-            code: o.code,
-            eta_s: o.travel.seconds,
-            evidence_tier: o.evidence.tier,
-            suitability: o.suitability.verdict,
-          })),
-          choice,
-        },
+        body: { decision_id: decisionId, choice, confirmed_suitability: confirmedSuitability },
       }),
     ),
   referrals: () => withVolunteer((token) => request<{ referrals: Referral[]; server_time: number }>("GET", "/referrals", { token })),
   referral: (id: string) => withVolunteer((token) => request<Referral>("GET", `/referrals/${id}`, { token })),
-  act: (id: string, action: "cancel" | "fallback" | "extend") =>
-    withVolunteer((token) => request<Referral>("POST", `/referrals/${id}/${action}`, { token, body: {} })),
+  act: (id: string, action: "cancel" | "fallback" | "extend", body: object = {}) =>
+    withVolunteer((token) => request<Referral>("POST", `/referrals/${id}/${action}`, { token, body })),
   caretaker: {
-    list: async () => request<{ referrals: Referral[]; server_time: number }>("GET", "/caretaker/referrals", { token: (await caretaker()).token }),
-    places: async (code: string, free: number) =>
-      request("PUT", `/caretaker/places/${code}`, { token: (await caretaker()).token, body: { free } }),
+    list: async () =>
+      request<{ referrals: Referral[]; pools: Pool[]; server_time: number }>("GET", "/caretaker/referrals", { token: (await caretaker()).token }),
+    places: async (code: string, free: number, version: number | null) =>
+      request<{ pool: Pool }>("PUT", `/caretaker/places/${code}`, { token: (await caretaker()).token, body: version === null ? { free } : { free, version } }),
     act: async (id: string, action: "confirm" | "decline" | "arrived" | "extend", body: object = {}) =>
       request<Referral>("POST", `/caretaker/referrals/${id}/${action}`, { token: (await caretaker()).token, body }),
   },

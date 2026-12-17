@@ -262,3 +262,7 @@ h1.t,h2.t{font-size:22px;font-weight:600;color:var(--navy);line-height:1.25}
 }
 @media (min-width:900px){.mob-only{display:none!important}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.confirmbox ul{margin:6px 0 8px 18px}
+.confirmbox li{list-style:disc;margin:2px 0}
+.check{display:flex;gap:10px;align-items:flex-start;font-weight:600;cursor:pointer;margin-top:4px}
+.check input{width:20px;height:20px;flex:none;margin-top:1px;accent-color:var(--navy)}

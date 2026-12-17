@@ -7,7 +7,7 @@ import pytest
 from moto import mock_aws
 
 from warmhandoff import auth
-from warmhandoff.referrals import HOLD_MINUTES, REPLY_SECONDS, Conflict, NotFound, Store
+from warmhandoff.referrals import DECISION_SECONDS, HOLD_MINUTES, REPLY_SECONDS, Conflict, NotFound, Replay, Store
 
 T = 1_800_000_000.0
 KEY = b"test-key"
@@ -185,3 +185,86 @@ def test_session_tamper_and_expiry():
         auth.verify("garbage", now=T, key=KEY)
     with pytest.raises(auth.AuthError):
         auth.verify(tok, now=T, key=b"other-key")
+
+
+def test_idempotency_key_and_referral_commit_together(store, monkeypatch):
+    """Regression: two retries racing past the key check used to create two referrals."""
+    first = store.create("ws_a", INTAKE, OPTIONS, 0, now=T, idem_key="key-0001")
+    monkeypatch.setattr(store, "idem_get", lambda ws, key, _real=store.idem_get: None)  # both pass the pre-check
+    with pytest.raises(Conflict):
+        store.create("ws_a", INTAKE, OPTIONS, 0, now=T, idem_key="key-0001")
+    monkeypatch.undo()
+    with pytest.raises(Replay) as e:
+        store.create("ws_a", INTAKE, OPTIONS, 0, now=T, idem_key="key-0001")
+    assert e.value.rid == first["id"]
+    assert [r["id"] for r in store.list("ws_a", now=T)] == [first["id"]]
+
+
+def test_decisions_expire_and_stay_in_their_workspace(store):
+    d = store.save_decision("ws_a", INTAKE, OPTIONS, "recommend", now=T)
+    assert store.load_decision("ws_a", d["id"], now=T + 60)["options"][0]["code"] == "018"
+    with pytest.raises(Conflict) as e:
+        store.load_decision("ws_a", d["id"], now=T + DECISION_SECONDS)
+    assert e.value.code == "decision_expired"
+    with pytest.raises(Conflict) as e:
+        store.load_decision("ws_b", d["id"], now=T)
+    assert e.value.code == "decision_unknown"
+
+
+def test_confirmation_required_on_create_fallback_and_hold(store):
+    unk = [{**opt("018"), "needs_confirmation": False}, {**opt("098"), "needs_confirmation": True}]
+    with pytest.raises(Conflict) as e:
+        store.create("ws_a", INTAKE, unk, 1, now=T)
+    assert e.value.code == "confirm_suitability"
+    r = store.create("ws_a", INTAKE, unk, 0, now=T)
+    store.cancel("ws_a", r["id"], now=T + 1)
+    with pytest.raises(Conflict) as e:
+        store.fallback("ws_a", r["id"], now=T + 2)
+    assert e.value.code == "confirm_suitability"
+    r = store.fallback("ws_a", r["id"], now=T + 2, confirmed=True)
+    assert r["current"]["suitability_confirmed"] is True
+    store.set_places("ws_a", "098", 3, now=T + 3)
+    assert store.confirm("ws_a", r["id"], now=T + 4)["state"] == "HELD"
+
+
+def test_stale_place_count_cannot_reopen_a_held_place(store):
+    """Regression: a second request card used to overwrite availability after another card's hold."""
+    a = store.create("ws_a", {**INTAKE, "group_size": 1}, OPTIONS, 0, now=T)
+    b = store.create("ws_a", {**INTAKE, "group_size": 1}, OPTIONS, 0, now=T)
+    seen = store.set_places("ws_a", "018", 1, now=T)  # both cards were looking at version 1
+    store.confirm("ws_a", a["id"], now=T + 1)
+    with pytest.raises(Conflict) as e:  # card B re-sends the stale count
+        store.set_places("ws_a", "018", 1, expected_version=seen["version"], now=T + 2)
+    assert e.value.code == "pool_changed"
+    with pytest.raises(Conflict):  # and even without a version, free can't drop below what is held...
+        store.set_places("ws_a", "018", 0, now=T + 2)
+    p = store.set_places("ws_a", "018", 1, now=T + 2)  # ...and restating 1 free bed leaves 0 available
+    assert (p["free"], p["held"], p["available"]) == (1, 1, 0)
+    with pytest.raises(Conflict):
+        store.confirm("ws_a", b["id"], now=T + 3)
+
+
+def test_pool_accounting_through_release_and_arrival(store):
+    a = store.create("ws_a", INTAKE, OPTIONS, 0, now=T)  # 2 people
+    b = store.create("ws_a", INTAKE, OPTIONS, 0, now=T)
+    store.set_places("ws_a", "018", 5, now=T)
+    store.confirm("ws_a", a["id"], now=T + 1)
+    store.confirm("ws_a", b["id"], now=T + 1)
+    p = store.pool("ws_a", "018")
+    assert (p["free"], p["held"], p["available"]) == (5, 4, 1)
+    store.cancel("ws_a", a["id"], now=T + 2)  # released
+    store.arrived("ws_a", b["id"], now=T + 3)  # occupied: beds no longer free
+    p = store.pool("ws_a", "018")
+    assert (p["free"], p["held"], p["available"]) == (3, 0, 3)
+
+
+def test_caretaker_double_tap_holds_once(store):
+    r = store.create("ws_a", INTAKE, OPTIONS, 0, now=T)
+    store.set_places("ws_a", "018", 4, now=T)
+    store.confirm("ws_a", r["id"], now=T + 1)
+    with pytest.raises(Conflict):
+        store.confirm("ws_a", r["id"], now=T + 1)
+    with pytest.raises(Conflict):
+        store.decline("ws_a", r["id"], "Full tonight", now=T + 2)
+    p = store.pool("ws_a", "018")
+    assert (p["held"], p["available"]) == (2, 2)

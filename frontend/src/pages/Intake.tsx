@@ -33,11 +33,14 @@ const blank = (): PersonIn => ({ category: "not_disclosed", needs: { wheelchair:
 function loadDraft(): IntakeIn {
   try {
     const d = sessionStorage.getItem(DRAFT);
-    if (d) return JSON.parse(d) as IntakeIn;
+    if (d) {
+      const { people, pickup } = JSON.parse(d) as IntakeIn;
+      return { people, pickup };
+    }
   } catch {
     /* ignore */
   }
-  return { people: [blank()], pickup: null, note: "" };
+  return { people: [blank()], pickup: null };
 }
 
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
@@ -82,7 +85,6 @@ export default function IntakePage() {
     }
   };
 
-  const noteWarn = /\d{6,}|@/.test(f.note);
 
   return (
     <div className="l-intake">
@@ -150,12 +152,9 @@ export default function IntakePage() {
           {f.pickup && <p className="hint">Pickup set near {f.pickup.lat.toFixed(3)}, {f.pickup.lng.toFixed(3)}.</p>}
         </section>
 
-        <section className="field">
-          <label htmlFor="note">Note for the shelter (optional)</label>
-          <textarea id="note" className="textarea" maxLength={200} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="e.g. arriving by auto, has a small bag" />
-          <p className="hint">{200 - f.note.length} characters left. Phone numbers are removed automatically.</p>
-          {noteWarn && <p className="warnbox"><Icon name="warn" />Please don't include phone numbers, emails or names.</p>}
-        </section>
+        <p className="hint">
+          <Icon name="info" size={13} /> No names, phone numbers or descriptions. WarmHandoff only needs who is in the group and where to pick them up.
+        </p>
 
         {err && <p className="errbox" role="alert">{err}</p>}
         <div className="desk-only" style={{ marginTop: 6 }}>

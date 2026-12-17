@@ -25,8 +25,7 @@ from typing import Any
 from . import auth
 from .domain.ranking import Decision, NightCount, ShelterFacts, StraightLineRouter, decide
 from .domain.suitability import Category, Person
-from .ingest.sanitise import scrub_free_text
-from .referrals import Conflict, NotFound, Store
+from .referrals import Conflict, NotFound, Replay, Store
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -204,11 +203,10 @@ def parse_intake(body: dict) -> dict:
         raise ApiError(400, "invalid_pickup", "Choose a pickup point on the map.") from e
     if not (DELHI[0] <= lat <= DELHI[1] and DELHI[2] <= lng <= DELHI[3]):
         raise ApiError(400, "outside_delhi", "The pickup point must be inside Delhi.")
-    note = scrub_free_text(str(body.get("note") or ""), 200)
+    # No free text is accepted (D-30): a "note" field, if sent, is ignored and never stored.
     return {
         "people": clean_people, "group_size": len(clean_people),
         "pickup": {"lat": round(lat, 3), "lng": round(lng, 3)},  # ~100 m
-        "note": note or None,
     }
 
 
@@ -217,7 +215,7 @@ def group_of(intake: dict) -> list[Person]:
                    deaddiction=p["deaddiction"] == "yes", unwell=p["unwell"] == "yes") for p in intake["people"]]
 
 
-def options(body: dict, now: float) -> dict:
+def options(ws: str, body: dict, now: float) -> dict:
     intake = parse_intake(body)
     snap = current_snapshot(now)
     pickup = (intake["pickup"]["lat"], intake["pickup"]["lng"])
@@ -230,7 +228,18 @@ def options(body: dict, now: float) -> dict:
     unknown_needs = sorted({n for p in intake["people"] for n in NEEDS if p[n] == "unknown"})
     if "wheelchair" in unknown_needs:
         out["notes"].append("Ask whether anyone needs step-free access before you call.")
-    return {**_meta(snap), "intake": intake, **out}
+    saved = store().save_decision(ws, intake, [referral_option(o) for o in out["options"]], out["outcome"], now)
+    return {**_meta(snap), "intake": intake, "decision_id": saved["id"], "decision_expires_at": saved["expires_at"], **out}
+
+
+def referral_option(o: dict) -> dict:
+    """What a referral keeps about an option: server facts only, copied from the decision."""
+    unknown = [c["reason"] for c in o["suitability"]["checks"] if c["verdict"] == "unknown"]
+    return {"code": o["code"], "name": o["name"], "lat": o["lat"], "lng": o["lng"],
+            "eta_s": o["travel"]["seconds"], "travel_source": o["travel"]["source"],
+            "evidence_tier": o["evidence"]["tier"], "suitability": o["suitability"]["verdict"],
+            "needs_confirmation": o["suitability"]["verdict"] == "unknown", "to_confirm": unknown,
+            "approx_location": o["approx_location"]}
 
 
 def decision_json(d: Decision) -> dict:
@@ -275,28 +284,21 @@ def ref_view(r: dict, now: float) -> dict:
     return out
 
 
-def create_referral(ws: str, body: dict, now: float) -> dict:
-    intake = parse_intake(body.get("intake") or {})
-    opts = body.get("options")
-    if not isinstance(opts, list) or not 1 <= len(opts) <= 5:
-        raise ApiError(400, "invalid_options", "Send the options you were shown (1 to 5).")
-    snap = current_snapshot(now)
-    known = {s["code"]: s for s in snap["shelters"]}
-    clean = []
-    for o in opts:
-        s = known.get(str(o.get("code")))
-        if not s:
-            raise ApiError(400, "unknown_shelter", "One of the options is not in the current report.")
-        eta = o.get("eta_s")
-        clean.append({"code": s["code"], "name": s["name"], "lat": s["lat"], "lng": s["lng"],
-                      "eta_s": int(eta) if isinstance(eta, (int, float)) and 0 <= eta < 6 * 3600 else None,
-                      "evidence_tier": str(o.get("evidence_tier", ""))[:2] or None,
-                      "suitability": str(o.get("suitability", ""))[:10] or None,
-                      "approx_location": s.get("coord_source") == "geocoded"})
+def create_referral(ws: str, body: dict, now: float, idem_key: str) -> dict:
+    """Create a referral from a recommendation this session received (never from client-sent options)."""
+    did = body.get("decision_id")
+    if not isinstance(did, str) or not re.fullmatch(r"dec_[\w-]{6,20}", did):
+        raise ApiError(400, "invalid_decision", "Send the decision_id from your search.")
     choice = body.get("choice", 0)
-    if not isinstance(choice, int):
+    if not isinstance(choice, int) or isinstance(choice, bool):
         raise ApiError(400, "invalid_choice", "choice must be an option index.")
-    return ref_view(store().create(ws, intake, clean, choice, now), now)
+    st = store()
+    d = st.load_decision(ws, did, now)
+    if not d["options"]:
+        raise ApiError(409, "no_options", "This search found no shelter to request.")
+    confirmed = body.get("confirmed_suitability") is True
+    return ref_view(st.create(ws, d["intake"], d["options"], choice, now, idem_key=idem_key,
+                              confirmed=confirmed, decision_id=did), now)
 
 
 # ---------- routing ----------
@@ -350,8 +352,7 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float) -> tuple
         return 201, {"token": auth.issue(s.workspace, "caretaker"), "workspace": s.workspace, "role": "caretaker",
                      "simulated": True}
     if name == "options":
-        _session(headers, "volunteer")
-        return 200, options(body, now)
+        return 200, options(_session(headers, "volunteer").workspace, body, now)
 
     st = store()
     if name in ("create", "list", "get", "vol_action"):
@@ -360,30 +361,32 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float) -> tuple
             key = headers.get("idempotency-key", "")
             if not re.fullmatch(r"[\w-]{8,64}", key):
                 raise ApiError(400, "idempotency_key", "Send an Idempotency-Key header.")
-            prev = st.idem_get(ws, key)
-            if prev:
-                return 200, ref_view(st.get(ws, prev["id"], now), now)
-            r = create_referral(ws, body, now)
-            if not st.idem_put(ws, key, {"id": r["id"]}, now):
-                prev = st.idem_get(ws, key)
-                return 200, ref_view(st.get(ws, prev["id"], now), now)
-            return 201, r
+            try:
+                return 201, create_referral(ws, body, now, key)
+            except Replay as e:
+                return 200, ref_view(st.get(ws, e.rid, now), now)
         if name == "list":
             return 200, {"referrals": [ref_view(r, now) for r in st.list(ws, now)], "server_time": int(now)}
         if name == "get":
             return 200, ref_view(st.get(ws, p["rid"], now), now)
-        act = {"cancel": st.cancel, "fallback": st.fallback, "extend": st.request_extension}[p["act"]]
-        return 200, ref_view(act(ws, p["rid"], now=now), now)
+        if p["act"] == "fallback":
+            r = st.fallback(ws, p["rid"], now=now, confirmed=body.get("confirmed_suitability") is True)
+        else:
+            r = {"cancel": st.cancel, "extend": st.request_extension}[p["act"]](ws, p["rid"], now=now)
+        return 200, ref_view(r, now)
 
     ws = _session(headers, "caretaker").workspace
     if name == "ct_list":
         refs = [ref_view(r, now) for r in st.list(ws, now)]
-        return 200, {"referrals": refs, "simulated": True, "server_time": int(now)}
+        return 200, {"referrals": refs, "pools": st.pools(ws), "simulated": True, "server_time": int(now)}
     if name == "ct_places":
         free = body.get("free")
         if not isinstance(free, int):
             raise ApiError(400, "invalid_places", "free must be a whole number.")
-        return 200, {"pool": st.set_places(ws, p["code"], free, now), "simulated": True}
+        ver = body.get("version")
+        if ver is not None and (not isinstance(ver, int) or isinstance(ver, bool)):
+            raise ApiError(400, "invalid_version", "version must be the pool version you were shown.")
+        return 200, {"pool": st.set_places(ws, p["code"], free, expected_version=ver, now=now), "simulated": True}
     rid, act = p["rid"], p["act"]
     if act == "confirm":
         minutes = body.get("hold_minutes", 30)
@@ -424,7 +427,7 @@ def handler(event, context):
     except ApiError as e:
         status, payload = e.status, {"error": {"code": e.code, "message": e.message}}
     except Conflict as e:
-        status, payload = 409, {"error": {"code": "conflict", "message": str(e)}}
+        status, payload = 409, {"error": {"code": e.code, "message": str(e)}}
     except NotFound:
         status, payload = 404, {"error": {"code": "not_found", "message": "No such referral in this session."}}
     except Exception as e:  # noqa: BLE001

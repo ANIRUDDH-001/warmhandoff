@@ -28,6 +28,7 @@ export default function ReferralPage() {
   const [err, setErr] = useState<ApiError | null>(null);
   const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [nextConfirmed, setNextConfirmed] = useState(false);
   const [actionErr, setActionErr] = useState<string | null>(null);
   const live = useRef(true);
 
@@ -71,7 +72,8 @@ export default function ReferralPage() {
     setBusy(action);
     setActionErr(null);
     try {
-      apply(await api.act(id, action));
+      apply(await api.act(id, action, action === "fallback" ? { confirmed_suitability: nextConfirmed } : {}));
+      if (action === "fallback") setNextConfirmed(false);
     } catch (e) {
       setActionErr(e instanceof ApiError ? e.message : "Couldn't reach the server. Try again.");
       load();
@@ -138,8 +140,21 @@ export default function ReferralPage() {
               {busy === "cancel" ? "Cancelling…" : "Cancel referral"}
             </button>
           )}
+          {canFallback && next.needs_confirmation && (
+            <div className="warnbox confirmbox" style={{ flexBasis: "100%" }}>
+              <Icon name="warn" />
+              <div>
+                <b>Call {shortName(next.name)} first.</b> Its listing doesn't say whether it takes:
+                <ul>{(next.to_confirm ?? []).map((t) => <li key={t}>{t}</li>)}</ul>
+                <label className="check">
+                  <input type="checkbox" checked={nextConfirmed} onChange={(e) => setNextConfirmed(e.target.checked)} />
+                  <span>I called and the shelter confirmed it takes everyone in this group.</span>
+                </label>
+              </div>
+            </div>
+          )}
           {canFallback && (
-            <button className="btn btn-primary" disabled={!!busy} onClick={() => act("fallback")}>
+            <button className="btn btn-primary" disabled={!!busy || (!!next.needs_confirmation && !nextConfirmed)} onClick={() => act("fallback")}>
               {busy === "fallback" ? "Requesting…" : `Try option ${r.attempt + 2}: ${shortName(next.name)}`}
             </button>
           )}
@@ -160,12 +175,6 @@ export default function ReferralPage() {
           <p className="small muted" style={{ marginTop: 6 }}>Every step is stored as an audit event. Shelter actions marked <SimTag /> came from the simulated shelter view.</p>
         </section>
 
-        {r.intake.note && (
-          <section className="card stat">
-            <h2 className="sec">Note for the shelter</h2>
-            <p className="small">{r.intake.note}</p>
-          </section>
-        )}
       </section>
 
       <MapView

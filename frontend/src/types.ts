@@ -77,7 +77,6 @@ export interface PersonIn {
 export interface IntakeIn {
   people: PersonIn[];
   pickup: { lat: number; lng: number } | null;
-  note: string;
 }
 
 export type Verdict = "yes" | "unknown" | "no";
@@ -109,8 +108,9 @@ export interface Decision extends SnapshotMeta {
     people: { category: Category; wheelchair: Tri; deaddiction: Tri; unwell: Tri }[];
     group_size: number;
     pickup: { lat: number; lng: number };
-    note: string | null;
   };
+  decision_id: string;
+  decision_expires_at: number;
   outcome: "recommend" | "confirm_first" | "abstain";
   decision_time: string;
   latest_night: string | null;
@@ -133,6 +133,18 @@ export interface RefOption {
   evidence_tier: string | null;
   suitability: string | null;
   approx_location?: boolean;
+  needs_confirmation?: boolean;
+  to_confirm?: string[];
+  suitability_confirmed?: boolean;
+}
+
+export interface Pool {
+  code: string;
+  free: number;
+  held: number;
+  available: number;
+  version: number;
+  updated_at: number;
 }
 
 export interface RefEvent {

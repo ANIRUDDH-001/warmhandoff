@@ -65,9 +65,25 @@ export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumb
     }
     map.current = m;
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
-    m.on("error", (e) => {
-      if (!m.isStyleLoaded() && String(e.error?.message ?? "").match(/style|40[13]/i)) setFailed(true);
+    // Fail visibly, never as a blank grey box: a style error, repeated tile errors before any tile
+    // loads (e.g. 403 when a privacy setting strips the Referer the map key requires), or no tile in 15 s.
+    let tileLoaded = false;
+    let tileErrors = 0;
+    m.on("data", (e) => {
+      if ((e as { dataType?: string; tile?: unknown }).dataType === "source" && (e as { tile?: unknown }).tile) tileLoaded = true;
     });
+    m.on("error", (e) => {
+      const msg = String(e.error?.message ?? "");
+      if (!m.isStyleLoaded() && msg.match(/style|40[13]/i)) setFailed(true);
+      if ((e as { tile?: unknown }).tile || msg.match(/40[13]|forbidden|failed to fetch|ajax/i)) {
+        tileErrors += 1;
+        if (!tileLoaded && tileErrors >= 3) setFailed(true);
+      }
+    });
+    const watchdog = window.setTimeout(() => {
+      if (!tileLoaded) setFailed(true);
+    }, 15000);
+    m.once("remove", () => window.clearTimeout(watchdog));
     m.on("load", () => {
       m.addSource("dots", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       m.addLayer({
@@ -155,7 +171,10 @@ export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumb
     return (
       <div className="map" role="img" aria-label={`${label} (map unavailable)`}>
         <div className="state">
-          <p>The map could not load. Everything else on this page still works.</p>
+          <p>
+            <b>Map unavailable in this browser.</b> Map tiles were blocked or didn't arrive (privacy settings that hide the
+            page address can cause this). Every shelter is still in the list, and nothing else on this page needs the map.
+          </p>
         </div>
       </div>
     );

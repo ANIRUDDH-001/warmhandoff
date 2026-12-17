@@ -3,12 +3,13 @@ import { Link } from "react-router-dom";
 import { api, ApiError, currentWorkspace } from "../api";
 import { Empty, ErrorState, Icon, Loading, SimTag } from "../components/ui";
 import { categoryName, clock, countdown, shortName } from "../format";
-import type { Referral } from "../types";
+import type { Pool, Referral } from "../types";
 
 const REASONS = ["Full tonight", "Doesn't suit this group", "Closed tonight"];
 
 export default function CaretakerPage() {
   const [list, setList] = useState<Referral[] | null>(null);
+  const [pools, setPools] = useState<Record<string, Pool>>({});
   const [err, setErr] = useState<string | null>(null);
   const hasWs = !!currentWorkspace();
 
@@ -17,6 +18,7 @@ export default function CaretakerPage() {
       api.caretaker.list().then(
         (x) => {
           setList(x.referrals.filter((r) => r.state === "REQUESTED" || r.state === "HELD"));
+          setPools(Object.fromEntries((x.pools ?? []).map((p) => [p.code, p])));
           setErr(null);
         },
         (e) => setErr(e instanceof ApiError ? e.message : "Couldn't load requests."),
@@ -56,14 +58,14 @@ export default function CaretakerPage() {
           </Empty>
         </div>
       )}
-      {list?.map((r) => <RequestCard key={r.id + r.version} r={r} onChange={load} />)}
+      {list?.map((r) => <RequestCard key={r.id + r.version} r={r} pool={pools[r.current.code] ?? null} onChange={load} />)}
     </div>
   );
 }
 
-function RequestCard({ r, onChange }: { r: Referral; onChange: () => void }) {
-  const [free, setFree] = useState(String(Math.max(r.places, 2)));
-  const [savedFree, setSavedFree] = useState<number | null>(null);
+function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; onChange: () => void }) {
+  const [draft, setDraft] = useState<string | null>(null); // null: show the server's number
+  const free = draft ?? String(pool ? pool.free : r.places);
   const [minutes, setMinutes] = useState(30);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -93,10 +95,14 @@ function RequestCard({ r, onChange }: { r: Referral; onChange: () => void }) {
     const n = Number(free);
     if (!Number.isInteger(n) || n < 0 || n > 500) return setMsg("Enter a whole number from 0 to 500.");
     run("places", async () => {
-      await api.caretaker.places(r.current.code, n);
-      setSavedFree(n);
+      try {
+        await api.caretaker.places(r.current.code, n, pool ? pool.version : null);
+      } finally {
+        setDraft(null); // show what the server now says, whether or not the save went through
+      }
     });
   };
+  const enough = !!pool && pool.available >= r.places;
 
   return (
     <article className="card pad ct-card rise" aria-labelledby={`ct-${r.id}`}>
@@ -110,16 +116,22 @@ function RequestCard({ r, onChange }: { r: Referral; onChange: () => void }) {
       </p>
       {r.intake.people.some((p) => p.wheelchair === "yes") && <p className="small">Someone uses a wheelchair or can't use stairs.</p>}
       {r.intake.people.some((p) => p.unwell === "yes") && <p className="small">Someone is unwell.</p>}
-      {r.intake.note && <p className="small muted">Note: {r.intake.note}</p>}
+      {r.current.suitability_confirmed && (
+        <p className="small"><Icon name="check" size={13} /> The volunteer says they called and you confirmed this shelter takes everyone in the group.</p>
+      )}
 
       {r.state === "REQUESTED" && (
         <div className="stack" style={{ marginTop: 14 }}>
           <div className="row">
-            <label htmlFor={`free-${r.id}`} className="lbl">Free places right now</label>
-            <input id={`free-${r.id}`} className="textarea" style={{ minHeight: 40, width: 90 }} inputMode="numeric" value={free} onChange={(e) => setFree(e.target.value)} />
-            <button className="btn btn-quiet btn-sm" disabled={!!busy} onClick={savePlaces}>{busy === "places" ? "Saving…" : "Save"}</button>
-            {savedFree !== null && <span className="small muted">Saved: {savedFree} free</span>}
+            <label htmlFor={`free-${r.id}`} className="lbl">Empty beds right now</label>
+            <input id={`free-${r.id}`} className="textarea" style={{ minHeight: 40, width: 90 }} inputMode="numeric" value={free} onChange={(e) => setDraft(e.target.value)} />
+            <button className="btn btn-quiet btn-sm" disabled={!!busy || draft === null && !!pool} onClick={savePlaces}>{busy === "places" ? "Saving…" : "Save"}</button>
           </div>
+          <p className="small muted" aria-live="polite">
+            {pool
+              ? `${pool.free} empty · ${pool.held} held for WarmHandoff · ${pool.available} can be held. Count beds you're already holding as empty.`
+              : "Save how many beds are empty before you hold any."}
+          </p>
           <div className="row">
             <label htmlFor={`min-${r.id}`} className="lbl">Hold for</label>
             <select id={`min-${r.id}`} className="textarea" style={{ minHeight: 40, width: 130 }} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
@@ -127,18 +139,9 @@ function RequestCard({ r, onChange }: { r: Referral; onChange: () => void }) {
             </select>
             <button
               className="btn btn-sim"
-              disabled={!!busy}
-              onClick={() => {
-                const n = Number(free);
-                if (savedFree === null && !(Number.isInteger(n) && n >= 0 && n <= 500)) return setMsg("Enter the number of free places first.");
-                run("confirm", async () => {
-                  if (savedFree === null) {
-                    await api.caretaker.places(r.current.code, n);
-                    setSavedFree(n);
-                  }
-                  await api.caretaker.act(r.id, "confirm", { hold_minutes: minutes });
-                });
-              }}
+              disabled={!!busy || !enough}
+              title={!pool ? "Save the number of empty beds first" : !enough ? "Not enough empty beds to hold for this group" : undefined}
+              onClick={() => run("confirm", () => api.caretaker.act(r.id, "confirm", { hold_minutes: minutes }))}
             >
               {busy === "confirm" ? "Holding…" : `Hold ${r.places} place${r.places === 1 ? "" : "s"}`}
             </button>

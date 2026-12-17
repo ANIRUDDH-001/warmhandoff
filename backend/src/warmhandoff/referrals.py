@@ -35,6 +35,7 @@ from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
 REPLY_SECONDS = int(os.environ.get("REPLY_SECONDS", "180"))
 HOLD_MINUTES = int(os.environ.get("HOLD_MINUTES", "30"))
 EXTENSION_MINUTES = 15
+DECISION_SECONDS = 15 * 60  # a recommendation can be acted on for 15 minutes
 KEEP_SECONDS = 3 * 24 * 3600  # TTL clean-up of demo data
 OPEN = ("REQUESTED", "HELD")
 RETRYABLE = ("DECLINED", "EXPIRED", "CANCELLED")
@@ -79,9 +80,25 @@ def _num(v: Any) -> Any:
 class Conflict(Exception):
     """The referral is not in a state that allows this action (HTTP 409)."""
 
-    def __init__(self, message: str, failed: tuple[int, ...] = ()):
+    def __init__(self, message: str, failed: tuple[int, ...] = (), code: str = "conflict"):
         super().__init__(message)
         self.failed = failed  # indexes of transaction items whose condition failed
+        self.code = code
+
+
+class Replay(Exception):
+    """The idempotency key was already used; ``rid`` is the referral it created."""
+
+    def __init__(self, rid: str):
+        super().__init__(rid)
+        self.rid = rid
+
+
+def require_confirmation(option: dict, confirmed: bool) -> None:
+    """Unknown suitability needs an explicit 'confirmed for the whole group' before any request."""
+    if option.get("needs_confirmation") and not confirmed:
+        raise Conflict("Call the shelter and confirm it suits everyone in the group first.",
+                       code="confirm_suitability")
 
 
 class NotFound(Exception):
@@ -135,26 +152,74 @@ class Store:
                                  ConsistentRead=True)
         return _strip(_load(r["Item"])) if "Item" in r else None
 
+    # ---------- recommendations (server-authoritative) ----------
+
+    def save_decision(self, ws: str, intake: dict, options: list[dict], outcome: str, now: float | None = None) -> dict:
+        now = now or time.time()
+        did = "dec_" + secrets.token_urlsafe(9)
+        item = {"pk": f"WS#{ws}", "sk": f"DEC#{did}", "id": did, "intake": intake, "options": options,
+                "outcome": outcome, "created_at": int(now), "expires_at": int(now) + DECISION_SECONDS,
+                "ttl": int(now) + KEEP_SECONDS}
+        self.client.put_item(TableName=self.table, Item=_dump(_num(item)), ConditionExpression="attribute_not_exists(pk)")
+        return {"id": did, "expires_at": item["expires_at"]}
+
+    def load_decision(self, ws: str, did: str, now: float | None = None) -> dict:
+        now = now or time.time()
+        r = self.client.get_item(TableName=self.table, Key=_dump({"pk": f"WS#{ws}", "sk": f"DEC#{did}"}),
+                                 ConsistentRead=True)
+        if "Item" not in r:
+            raise Conflict("That recommendation is not in this session. Search again.", code="decision_unknown")
+        d = _load(r["Item"])
+        if d["expires_at"] <= now:
+            raise Conflict("That recommendation is more than 15 minutes old. Search again.", code="decision_expired")
+        return d
+
     # ---------- volunteer actions ----------
 
-    def create(self, ws: str, intake: dict, options: list[dict], choice: int, now: float | None = None) -> dict:
+    def create(self, ws: str, intake: dict, options: list[dict], choice: int, now: float | None = None,
+               idem_key: str | None = None, confirmed: bool = False, decision_id: str | None = None) -> dict:
+        """Create a referral. With ``idem_key`` the key, referral and first event commit atomically;
+        a reused key raises Replay with the referral it created."""
         now = now or time.time()
         if not 0 <= choice < len(options):
             raise Conflict("no such option")
+        if idem_key:
+            prev = self.idem_get(ws, idem_key)
+            if prev:
+                raise Replay(prev["id"])
+        option = options[choice]
+        require_confirmation(option, confirmed)
+        if option.get("needs_confirmation"):
+            option = {**option, "suitability_confirmed": True}
         rid = "ref_" + secrets.token_urlsafe(9)
         item = {
             "pk": f"WS#{ws}", "sk": f"REF#{rid}", "id": rid, "workspace": ws,
             "state": "REQUESTED", "version": 1, "attempt": choice,
             "created_at": int(now), "updated_at": int(now),
             "expires_at": int(now) + REPLY_SECONDS, "intake": intake, "options": options,
-            "current": options[choice], "places": intake["group_size"], "ttl": int(now) + KEEP_SECONDS,
+            "current": option, "places": intake["group_size"], "ttl": int(now) + KEEP_SECONDS,
+            "decision_id": decision_id,
         }
-        self._tx([
+        detail = {"shelter": option["code"], "reply_by": item["expires_at"]}
+        if option.get("needs_confirmation"):
+            detail["suitability_confirmed"] = True
+        ops = [
             {"Put": {"TableName": self.table, "Item": _dump(_num(item)),
                      "ConditionExpression": "attribute_not_exists(pk)"}},
-            self._event(ws, rid, now, "requested", "volunteer",
-                        {"shelter": options[choice]["code"], "reply_by": item["expires_at"]}),
-        ])
+            self._event(ws, rid, now, "requested", "volunteer", detail),
+        ]
+        if idem_key:
+            ops.append({"Put": {"TableName": self.table, "ConditionExpression": "attribute_not_exists(pk)",
+                                "Item": _dump({"pk": f"WS#{ws}", "sk": f"IDEM#{idem_key}",
+                                               "response": json.dumps({"id": rid}), "ttl": int(now) + 24 * 3600})}})
+        try:
+            self._tx(ops)
+        except Conflict as e:
+            if idem_key:  # lost a race (condition failed or TransactionConflict): return the winner
+                prev = self.idem_get(ws, idem_key)
+                if prev:
+                    raise Replay(prev["id"]) from e
+            raise
         self._schedule(ws, rid, item["expires_at"])
         return self.get(ws, rid, now)
 
@@ -170,7 +235,7 @@ class Store:
         self._tx(ops)
         return self.get(ws, rid, now)
 
-    def fallback(self, ws: str, rid: str, now: float | None = None) -> dict:
+    def fallback(self, ws: str, rid: str, now: float | None = None, confirmed: bool = False) -> dict:
         """Move to the next listed option after a decline, expiry or cancellation."""
         now = now or time.time()
         item = self.get(ws, rid, now, with_events=False)
@@ -180,10 +245,16 @@ class Store:
         if nxt >= len(item["options"]):
             raise Conflict("no more options; start a new search")
         option = item["options"][nxt]
+        require_confirmation(option, confirmed)
+        detail = {"shelter": option["code"], "reply_by": None}
+        if option.get("needs_confirmation"):
+            option = {**option, "suitability_confirmed": True}
+            detail["suitability_confirmed"] = True
         expires = int(now) + REPLY_SECONDS
+        detail["reply_by"] = expires
         self._tx([
             self._transition(item, "REQUESTED", now, extra={"attempt": nxt, "current": option, "expires_at": expires}),
-            self._event(ws, rid, now, "fallback", "volunteer", {"shelter": option["code"], "reply_by": expires}),
+            self._event(ws, rid, now, "fallback", "volunteer", detail),
         ])
         self._schedule(ws, rid, expires)
         return self.get(ws, rid, now)
@@ -203,33 +274,54 @@ class Store:
 
     # ---------- caretaker actions (simulated in the demo) ----------
 
-    def set_places(self, ws: str, code: str, free: int, now: float | None = None) -> dict:
-        """Caretaker states how many places are free right now (not counting holds)."""
+    def set_places(self, ws: str, code: str, free: int, expected_version: int | None = None,
+                   now: float | None = None) -> dict:
+        """Caretaker states how many beds are empty right now, *including* any held for WarmHandoff.
+
+        ``available`` is always ``free - held``, so a stale number can never re-open a held place.
+        ``expected_version`` (from the pool the caretaker was looking at) rejects lost updates.
+        """
         now = now or time.time()
         if not 0 <= free <= 500:
-            raise Conflict("places must be between 0 and 500")
-        for _ in range(5):
-            cur = self.pool(ws, code)
-            held = cur["held"] if cur else 0
-            try:
-                self.client.put_item(
-                    TableName=self.table,
-                    Item=_dump({"pk": f"WS#{ws}", "sk": f"POOL#{code}", "free": free, "held": held,
-                                "available": free, "updated_at": int(now), "ttl": int(now) + KEEP_SECONDS}),
-                    ConditionExpression="attribute_not_exists(pk) OR held = :h",
-                    ExpressionAttributeValues=_dump({":h": held}),
-                )
-                return self.pool(ws, code)
-            except self.client.exceptions.ConditionalCheckFailedException:
-                continue
-        raise Conflict("places changed while updating; try again")
+            raise Conflict("places must be between 0 and 500", code="invalid_places")
+        cur = self.pool(ws, code)
+        version = int(cur["version"]) if cur and "version" in cur else 0
+        held = int(cur["held"]) if cur else 0
+        if expected_version is not None and expected_version != version:
+            raise Conflict("Someone changed this shelter's places. Check the new numbers.", code="pool_changed")
+        if free < held:
+            raise Conflict(f"{held} places are held for WarmHandoff, so at least {held} must be free.",
+                           code="below_held")
+        try:
+            self.client.put_item(
+                TableName=self.table,
+                Item=_dump({"pk": f"WS#{ws}", "sk": f"POOL#{code}", "code": code, "free": free, "held": held,
+                            "available": free - held, "version": version + 1, "updated_at": int(now),
+                            "ttl": int(now) + KEEP_SECONDS}),
+                ConditionExpression="attribute_not_exists(pk) OR (version = :v AND held = :h)"
+                if cur and "version" in cur else "attribute_not_exists(pk) OR held = :h",
+                ExpressionAttributeValues=_dump({":v": version, ":h": held}) if cur and "version" in cur
+                else _dump({":h": held}),
+            )
+        except self.client.exceptions.ConditionalCheckFailedException as e:
+            raise Conflict("Someone changed this shelter's places. Check the new numbers.", code="pool_changed") from e
+        return self.pool(ws, code)
+
+    def pools(self, ws: str) -> list[dict]:
+        resp = self.client.query(
+            TableName=self.table, KeyConditionExpression="pk = :pk AND begins_with(sk, :p)",
+            ExpressionAttributeValues=_dump({":pk": f"WS#{ws}", ":p": "POOL#"}), ConsistentRead=True)
+        return [_strip(_load(i)) for i in resp.get("Items", [])]
 
     def confirm(self, ws: str, rid: str, hold_minutes: int = HOLD_MINUTES, now: float | None = None) -> dict:
         now = now or time.time()
         item = self.get(ws, rid, now, with_events=False)
         if item["state"] != "REQUESTED":
             raise Conflict(f"cannot confirm a {item['state'].lower()} referral")
-        code, n = item["current"]["code"], item["places"]
+        cur = item["current"]
+        if cur.get("needs_confirmation") and not cur.get("suitability_confirmed"):
+            raise Conflict("the volunteer has not confirmed this shelter suits the group", code="confirm_suitability")
+        code, n = cur["code"], item["places"]
         if self.pool(ws, code) is None:
             raise Conflict("set the number of free places first")
         expires = int(now) + max(5, min(hold_minutes, 120)) * 60
@@ -238,9 +330,9 @@ class Store:
                 self._transition(item, "HELD", now, open_required=True, extra={"expires_at": expires, "held_at": int(now)}),
                 {"Update": {
                     "TableName": self.table, "Key": _dump({"pk": f"WS#{ws}", "sk": f"POOL#{code}"}),
-                    "UpdateExpression": "SET available = available - :n, held = held + :n",
+                    "UpdateExpression": "SET available = available - :n, held = held + :n, version = if_not_exists(version, :zero) + :one",
                     "ConditionExpression": "available >= :n",
-                    "ExpressionAttributeValues": _dump({":n": n}),
+                    "ExpressionAttributeValues": _dump({":n": n, ":one": 1, ":zero": 0}),
                 }},
                 self._event(ws, rid, now, "held", "caretaker", {"until": expires, "places": n}, simulated=True),
             ])
@@ -285,7 +377,9 @@ class Store:
             {"Update": {  # the place is now occupied: no longer held, not returned
                 "TableName": self.table,
                 "Key": _dump({"pk": f"WS#{ws}", "sk": f"POOL#{item['current']['code']}"}),
-                "UpdateExpression": "SET held = held - :n", "ExpressionAttributeValues": _dump({":n": item["places"]}),
+                "UpdateExpression": "SET held = held - :n, #f = #f - :n, version = if_not_exists(version, :zero) + :one",
+                "ExpressionAttributeNames": {"#f": "free"},
+                "ExpressionAttributeValues": _dump({":n": item["places"], ":one": 1, ":zero": 0}),
             }},
             self._event(ws, rid, now, "arrived", "caretaker", {}, simulated=True),
         ])
@@ -366,8 +460,8 @@ class Store:
     def _release(self, item: dict) -> dict:
         return {"Update": {
             "TableName": self.table, "Key": _dump({"pk": item["pk"], "sk": f"POOL#{item['current']['code']}"}),
-            "UpdateExpression": "SET available = available + :n, held = held - :n",
-            "ExpressionAttributeValues": _dump({":n": item["places"]}),
+            "UpdateExpression": "SET available = available + :n, held = held - :n, version = if_not_exists(version, :zero) + :one",
+            "ExpressionAttributeValues": _dump({":n": item["places"], ":one": 1, ":zero": 0}),
         }}
 
     def _event(self, ws: str, rid: str, now: float, kind: str, actor: str, detail: dict,

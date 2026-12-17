@@ -21,9 +21,11 @@ function load<T>(key: string): T | null {
 
 export default function OptionsPage() {
   const nav = useNavigate();
-  const d = useMemo(() => load<Decision>(DECISION), []);
+  const [d, setD] = useState(() => load<Decision>(DECISION));
   const intake = useMemo(() => load<IntakeIn>(DRAFT), []);
   const [pick, setPick] = useState(0);
+  const [confirmed, setConfirmed] = useState(false);
+  const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const idem = useRef(newIdemKey());
@@ -43,15 +45,42 @@ export default function OptionsPage() {
   const chosen: Option | undefined = opts[pick];
   const numbered: Numbered[] = opts.map((o, i) => ({ id: o.code, lat: o.lat, lng: o.lng, n: o.rank, pick: i === pick, label: o.name }));
 
-  const request = async () => {
-    if (!chosen) return;
+  const needsConfirm = chosen?.suitability.verdict === "unknown";
+  const expired = stale || !d.decision_id || Date.now() / 1000 >= d.decision_expires_at;
+
+  const searchAgain = async () => {
     setBusy(true);
     setErr(null);
     try {
-      const r = await api.createReferral(intake, opts, pick, idem.current);
+      const fresh = await api.options(intake);
+      sessionStorage.setItem(DECISION, JSON.stringify(fresh));
+      setD(fresh);
+      setPick(0);
+      setConfirmed(false);
+      setStale(false);
+      idem.current = newIdemKey();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Couldn't search again. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const request = async () => {
+    if (!chosen) return;
+    if (expired) return searchAgain();
+    if (needsConfirm && !confirmed) {
+      setErr("Tick the box once the shelter has confirmed it suits everyone in the group.");
+      return;
+    }
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await api.createReferral(d.decision_id, pick, needsConfirm && confirmed, idem.current);
       sessionStorage.removeItem(DECISION);
       nav(`/referrals/${r.id}`);
     } catch (e) {
+      if (e instanceof ApiError && (e.code === "decision_expired" || e.code === "decision_unknown")) setStale(true);
       setErr(e instanceof ApiError ? e.message : "Couldn't send the request. Try again.");
       if (!(e instanceof ApiError) || e.status >= 500 || e.status === 0) return; // same key: safe to retry
       idem.current = newIdemKey();
@@ -61,11 +90,19 @@ export default function OptionsPage() {
   };
 
   const select = (i: number) => {
+    if (i !== pick) setConfirmed(false);
     setPick(i);
     cards.current[opts[i].code]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
 
-  const ctaLabel = !chosen ? "" : d.outcome === "abstain" ? `Ask ${shortName(chosen.name)} to confirm` : `Request a place at #${chosen.rank}`;
+  const ctaLabel = !chosen
+    ? ""
+    : expired
+      ? "Search again with the latest data"
+      : d.outcome === "abstain"
+        ? `Ask ${shortName(chosen.name)} to confirm`
+        : `Request a place at #${chosen.rank}`;
+  const blocked = busy || (!expired && needsConfirm && !confirmed);
 
   return (
     <div className="l-options">
@@ -121,10 +158,33 @@ export default function OptionsPage() {
           Travel times: {d.routing === "road" ? "road routes from Amazon Location" : d.routing === "mixed" ? "road routes where available, otherwise straight-line estimates" : "straight-line estimates (road routing unavailable)"}.
         </p>
 
+        {chosen && expired && (
+          <p className="warnbox" style={{ marginTop: 12 }}>
+            <Icon name="warn" />
+            This search is more than 15 minutes old. Search again so the request uses the latest report and travel times.
+          </p>
+        )}
+        {chosen && needsConfirm && !expired && (
+          <div className="warnbox confirmbox" style={{ marginTop: 12 }}>
+            <Icon name="warn" />
+            <div>
+              <b>Call {shortName(chosen.name)} before requesting.</b> Its listing doesn't say whether it takes:
+              <ul>
+                {chosen.suitability.checks.filter((c) => c.verdict === "unknown").map((c) => (
+                  <li key={c.subject}>{c.reason}</li>
+                ))}
+              </ul>
+              <label className="check">
+                <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+                <span>I called and the shelter confirmed it takes everyone in this group ({d.intake.group_size} {d.intake.group_size === 1 ? "person" : "people"}).</span>
+              </label>
+            </div>
+          </div>
+        )}
         {err && <p className="errbox" role="alert" style={{ marginTop: 12 }}>{err}</p>}
         {chosen && (
           <div className="desk-only" style={{ marginTop: 14 }}>
-            <button className="btn btn-primary full" disabled={busy} onClick={request}>{busy ? "Sending request…" : ctaLabel}</button>
+            <button className="btn btn-primary full" disabled={blocked} onClick={request}>{busy ? "Sending request…" : ctaLabel}</button>
             <p className="small muted" style={{ marginTop: 6 }}>The shelter gets 3 minutes to reply. If it can't take them, you can move to the next option.</p>
           </div>
         )}
@@ -134,7 +194,7 @@ export default function OptionsPage() {
 
       {chosen && (
         <div className="cta-bar">
-          <button className="btn btn-primary" disabled={busy} onClick={request}>{busy ? "Sending…" : ctaLabel}</button>
+          <button className="btn btn-primary" disabled={blocked} onClick={request}>{busy ? "Sending…" : ctaLabel}</button>
         </div>
       )}
     </div>
