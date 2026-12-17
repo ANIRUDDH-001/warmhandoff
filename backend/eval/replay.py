@@ -316,7 +316,7 @@ PP = 0.005  # half a percentage point
 
 
 def select_threshold(dev: list[Row]) -> tuple[str | None, list[str]]:
-    """Selection rule, fixed before any hybrid result was seen. A threshold is eligible if, on dev cases, its
+    """Selection rule, fixed before the dev run. A threshold is eligible if, on dev cases, its
     full rate is at most current + 0.5 pp and it has no suitability violations. Among eligible thresholds, take
     the highest spare-beds rate; within 0.5 pp of that, prefer the lowest unknown-suitability share, then the
     lowest median added distance."""
@@ -341,7 +341,7 @@ def select_threshold(dev: list[Row]) -> tuple[str | None, list[str]]:
 
 
 def adopt(test: list[Row], chosen: str) -> tuple[bool, list[str]]:
-    """Adoption rule, fixed before the test cases were generated. On untouched test cases, compared with the
+    """Adoption rule, fixed before the test run. On untouched test cases, compared with the
     current ranking: spare-beds rate not lower by more than 0.5 pp, full and no-report rates not higher by more
     than 0.5 pp, abstention not higher by more than 0.5 pp, median added distance at least 0.5 km lower, no
     suitability violations, and identical picks for every group with specific requirements."""
@@ -421,8 +421,8 @@ def report(dev: list[Row], test: list[Row], dev_cases: list[Case], test_cases: l
         "## Design",
         "",
         f"- **Dev cases**: nights {dn[0]} to {dn[-1]}, seed {SEED}, {len(dev_cases)} cases. Used to compare thresholds.",
-        f"- **Test cases**: nights {tn[0]} to {tn[-1]}, seed {TEST_SEED} (new pickups and groups), {len(test_cases)} cases. "
-        "Used once, for the selected threshold only.",
+        f"- **Test cases**: nights {tn[0]} to {tn[-1]}, seed {TEST_SEED} (new random pickups and groups; the {len(LANDMARKS)} "
+        f"landmark pickups are shared with dev), {len(test_cases)} cases. Run once, for the selected threshold only.",
         f"- Each case: one of {len(LANDMARKS) + RANDOM_PICKUPS} pickup points ({len(LANDMARKS)} landmarks + {RANDOM_PICKUPS} seeded "
         f"points 0.5–4 km from a shelter) and one of {len(GROUPS)} fictional groups.",
         "- **Policies**: *Current ranking*: evidence group, then a label that says the shelter suits the group, then travel time. "
@@ -431,11 +431,12 @@ def report(dev: list[Row], test: list[Row], dev_cases: list[Case], test_cases: l
         "shelter in the best evidence group. Every other group keeps the current ranking. All policies list nearer "
         "shelters with no report showing spare beds last night separately, as unverified alternatives.",
         "- Straight-line distances for every method; no paid routing in the replay.",
-        "- Disclosure: before this design was fixed, an exploratory ablation of related (not group-aware) variants looked "
-        "at nights 14–16 with the dev seed. The test cases here use a different seed, so their pickups and groups are new; "
-        "the nights' reports are the same data.",
+        "- Disclosure: the test nights are not untouched data. Before this design was fixed, the first version of this "
+        "report covered all six nights, and an exploratory ablation looked at nights 14–16 with the dev seed, including a "
+        "pooled (not group-aware) 1 km hybrid. The test cases use a different seed, so their random pickups and groups are "
+        "new; the nights' reports are the same.",
         "",
-        "### Pre-registered rules",
+        "### Rules (fixed in code before the test run; committed together with the results)",
         "",
         f"- Selection (dev): {select_threshold.__doc__.split('. ', 1)[1].strip()}",
         f"- Adoption (test): {adopt.__doc__.split('. ', 1)[1].strip()}",
@@ -465,6 +466,11 @@ def report(dev: list[Row], test: list[Row], dev_cases: list[Case], test_cases: l
               *mtable([(m, general([r for r in test if r.method == m])) for m in (CURRENT, chosen)], "General referrals"), "",
               *mtable([(m, specific([r for r in test if r.method == m])) for m in (CURRENT, chosen)], "Specific requirements"), "",
               "### Adoption check", "", *[f"- {x}" for x in adopt_log], "",
+              "First contacts whose report for that night showed them full (test):", "",
+              *[f"- {r.method}: case `{r.case.id}`, {r.case.night}, {r.case.place}, {r.case.group_name} → shelter "
+                f"{r.pick.codes[0]}" for r in test if r.top_truth == "full"], "",
+              f"These are {len({(r.case.night, r.pick.codes[0]) for r in test if r.top_truth == 'full'})} distinct "
+              "shelter-night(s). Each pickup-night has three groups, so one shelter-night can count more than once.", "",
               f"**Decision: {'adopt ' + chosen if adopted else 'retain the current ranking'}.**", "",
               "## 3. Test results by group type", "", *by_group(test, [CURRENT, chosen])]
     L += ["## 4. Dev results by group type", "", *by_group(dev, pol)]

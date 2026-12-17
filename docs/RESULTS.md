@@ -8,13 +8,13 @@ Each decision is made at 23:00 IST using only report cells filed by then; it is 
 ## Design
 
 - **Dev cases**: nights 2026-12-11 to 2026-12-13, seed 2026, 360 cases. Used to compare thresholds.
-- **Test cases**: nights 2026-12-14 to 2026-12-16, seed 2027 (new pickups and groups), 360 cases. Used once, for the selected threshold only.
+- **Test cases**: nights 2026-12-14 to 2026-12-16, seed 2027 (new random pickups and groups; the 5 landmark pickups are shared with dev), 360 cases. Run once, for the selected threshold only.
 - Each case: one of 40 pickup points (5 landmarks + 35 seeded points 0.5–4 km from a shelter) and one of 8 fictional groups.
 - **Policies**: *Current ranking*: evidence group, then a label that says the shelter suits the group, then travel time. *Hybrid t km*: for general referrals (adult men only, no wheelchair or de-addiction need), evidence group then travel time; a shelter whose label suits the group goes first only if it is at most t km further than the nearest shelter in the best evidence group. Every other group keeps the current ranking. All policies list nearer shelters with no report showing spare beds last night separately, as unverified alternatives.
 - Straight-line distances for every method; no paid routing in the replay.
-- Disclosure: before this design was fixed, an exploratory ablation of related (not group-aware) variants looked at nights 14–16 with the dev seed. The test cases here use a different seed, so their pickups and groups are new; the nights' reports are the same data.
+- Disclosure: the test nights are not untouched data. Before this design was fixed, the first version of this report covered all six nights, and an exploratory ablation looked at nights 14–16 with the dev seed, including a pooled (not group-aware) 1 km hybrid. The test cases use a different seed, so their random pickups and groups are new; the nights' reports are the same.
 
-### Pre-registered rules
+### Rules (fixed in code before the test run; committed together with the results)
 
 - Selection (dev): A threshold is eligible if, on dev cases, its
     full rate is at most current + 0.5 pp and it has no suitability violations. Among eligible thresholds, take
@@ -88,6 +88,15 @@ Each decision is made at 23:00 IST using only report cells filed by then; it is 
 - PASS: median added distance ≥ 0.5 km lower (0.70 km vs 1.67 km)
 - PASS: no suitability violations (0)
 - PASS: specific-requirement groups unchanged (0 of 202 differ)
+
+First contacts whose report for that night showed them full (test):
+
+- Current ranking: case `C0250`, 2026-12-16, AIIMS, man who uses a wheelchair → shelter 854
+- Hybrid 1 km: case `C0250`, 2026-12-16, AIIMS, man who uses a wheelchair → shelter 854
+- Hybrid 1 km: case `C0251`, 2026-12-16, AIIMS, 1 man → shelter 854
+- Hybrid 1 km: case `C0252`, 2026-12-16, AIIMS, 1 man → shelter 854
+
+These are 1 distinct shelter-night(s). Each pickup-night has three groups, so one shelter-night can count more than once.
 
 **Decision: retain the current ranking.**
 
