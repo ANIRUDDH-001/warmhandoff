@@ -1,0 +1,2212 @@
+{
+ "1": {
+  "lat": 28.642342,
+  "lng": 77.238889,
+  "source": "dusib_swapped"
+ },
+ "10": {
+  "lat": 28.591782,
+  "lng": 77.240887,
+  "source": "dusib_swapped"
+ },
+ "101": {
+  "lat": 28.651901,
+  "lng": 77.236042,
+  "source": "dusib_swapped"
+ },
+ "104": {
+  "lat": 28.62797,
+  "lng": 77.20929,
+  "source": "dusib"
+ },
+ "106": {
+  "lat": 28.56884,
+  "lng": 77.18324,
+  "source": "dusib"
+ },
+ "107": {
+  "lat": 28.556879,
+  "lng": 77.268358,
+  "source": "dusib_swapped"
+ },
+ "108": {
+  "lat": 28.71139,
+  "lng": 77.16805,
+  "source": "dusib"
+ },
+ "11": {
+  "lat": 28.66077,
+  "lng": 77.22433,
+  "source": "dusib"
+ },
+ "110": {
+  "lat": 28.638825,
+  "lng": 77.061072,
+  "source": "dusib_swapped"
+ },
+ "111": {
+  "lat": 28.590781,
+  "lng": 77.298382,
+  "source": "dusib_swapped"
+ },
+ "112": {
+  "lat": 28.601882,
+  "lng": 77.092261,
+  "source": "dusib_swapped"
+ },
+ "113": {
+  "lat": 28.651836,
+  "lng": 77.236105,
+  "source": "dusib_swapped"
+ },
+ "114": {
+  "lat": 28.650581,
+  "lng": 77.236152,
+  "source": "dusib_swapped"
+ },
+ "116": {
+  "lat": 28.661018,
+  "lng": 77.237538,
+  "source": "dusib_swapped"
+ },
+ "117": {
+  "lat": 28.62783,
+  "lng": 77.20916,
+  "source": "dusib"
+ },
+ "118": {
+  "lat": 28.597685,
+  "lng": 77.279299,
+  "source": "dusib_swapped"
+ },
+ "119": {
+  "lat": 28.65487,
+  "lng": 77.12451,
+  "source": "dusib"
+ },
+ "122": {
+  "lat": 28.56782,
+  "lng": 77.29163,
+  "source": "dusib"
+ },
+ "124": {
+  "lat": 28.705467,
+  "lng": 77.17437,
+  "source": "dusib_swapped"
+ },
+ "125": {
+  "lat": 28.674891,
+  "lng": 77.298158,
+  "source": "dusib_swapped"
+ },
+ "127": {
+  "lat": 28.550883,
+  "lng": 77.258526,
+  "source": "dusib_swapped"
+ },
+ "128": {
+  "lat": 28.552495,
+  "lng": 77.247669,
+  "source": "dusib_swapped"
+ },
+ "129": {
+  "lat": 28.552486,
+  "lng": 77.247684,
+  "source": "dusib_swapped"
+ },
+ "13": {
+  "lat": 28.651297,
+  "lng": 77.21088,
+  "source": "dusib_swapped"
+ },
+ "130": {
+  "lat": 28.65398,
+  "lng": 77.26386,
+  "source": "dusib"
+ },
+ "131": {
+  "lat": 28.620518,
+  "lng": 77.278186,
+  "source": "dusib_swapped"
+ },
+ "132": {
+  "lat": 28.671731,
+  "lng": 77.256058,
+  "source": "dusib_swapped"
+ },
+ "136": {
+  "lat": 28.665389,
+  "lng": 77.2221,
+  "source": "dusib_swapped"
+ },
+ "137": {
+  "lat": 28.65062,
+  "lng": 77.12429,
+  "source": "dusib"
+ },
+ "138": {
+  "lat": 28.69822,
+  "lng": 77.115752,
+  "source": "dusib_swapped"
+ },
+ "14": {
+  "lat": 28.65112,
+  "lng": 77.21199,
+  "source": "dusib"
+ },
+ "141": {
+  "lat": 28.68952,
+  "lng": 77.3076,
+  "source": "dusib"
+ },
+ "142": {
+  "lat": 28.590525,
+  "lng": 77.286173,
+  "source": "dusib_swapped"
+ },
+ "143": {
+  "lat": 28.592713,
+  "lng": 77.040077,
+  "source": "dusib_swapped"
+ },
+ "144": {
+  "lat": 28.66762,
+  "lng": 77.11952,
+  "source": "dusib"
+ },
+ "145": {
+  "lat": 28.622172,
+  "lng": 77.28538,
+  "source": "dusib_swapped"
+ },
+ "146": {
+  "lat": 28.675757,
+  "lng": 77.279849,
+  "source": "dusib_swapped"
+ },
+ "15": {
+  "lat": 28.65181,
+  "lng": 77.21393,
+  "source": "dusib"
+ },
+ "150": {
+  "lat": 28.590572,
+  "lng": 77.285717,
+  "source": "dusib_swapped"
+ },
+ "16": {
+  "lat": 28.651514,
+  "lng": 77.213951,
+  "source": "dusib_swapped"
+ },
+ "160": {
+  "lat": 28.651889,
+  "lng": 77.235982,
+  "source": "dusib_swapped"
+ },
+ "161": {
+  "lat": 28.666667,
+  "lng": 77.224903,
+  "source": "dusib_swapped"
+ },
+ "175": {
+  "lat": 28.63902,
+  "lng": 77.09783,
+  "source": "dusib"
+ },
+ "176": {
+  "lat": 28.643206,
+  "lng": 77.229872,
+  "source": "dusib_swapped"
+ },
+ "177": {
+  "lat": 28.66235,
+  "lng": 77.237338,
+  "source": "dusib_swapped"
+ },
+ "178": {
+  "lat": 28.649757,
+  "lng": 77.239737,
+  "source": "dusib_swapped"
+ },
+ "179": {
+  "lat": 28.703441,
+  "lng": 77.099546,
+  "source": "dusib_swapped"
+ },
+ "18": {
+  "lat": 28.64868,
+  "lng": 77.18602,
+  "source": "dusib"
+ },
+ "180": {
+  "lat": 28.65398,
+  "lng": 77.10602,
+  "source": "dusib"
+ },
+ "181": {
+  "lat": 28.694443,
+  "lng": 77.073435,
+  "source": "dusib_swapped"
+ },
+ "182": {
+  "lat": 28.693691,
+  "lng": 77.091889,
+  "source": "dusib_swapped"
+ },
+ "183": {
+  "lat": 28.701434,
+  "lng": 77.083266,
+  "source": "dusib_swapped"
+ },
+ "19": {
+  "lat": 28.696402,
+  "lng": 77.313104,
+  "source": "dusib_swapped"
+ },
+ "191": {
+  "lat": 28.673173,
+  "lng": 77.208936,
+  "source": "dusib_swapped"
+ },
+ "192": {
+  "lat": 28.61998,
+  "lng": 77.32933,
+  "source": "dusib"
+ },
+ "193": {
+  "lat": 28.714088,
+  "lng": 77.061102,
+  "source": "dusib"
+ },
+ "194": {
+  "lat": 28.60708,
+  "lng": 77.04201,
+  "score": 0.88,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "195": {
+  "lat": 28.60708,
+  "lng": 77.04201,
+  "score": 0.88,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "196": {
+  "lat": 28.65517,
+  "lng": 77.26912,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "197": {
+  "lat": 28.65517,
+  "lng": 77.26912,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "198": {
+  "lat": 28.591782,
+  "lng": 77.240887,
+  "source": "dusib_swapped"
+ },
+ "2": {
+  "lat": 28.67037,
+  "lng": 77.200916,
+  "source": "dusib_swapped"
+ },
+ "20": {
+  "lat": 28.673258,
+  "lng": 77.208916,
+  "source": "dusib_swapped"
+ },
+ "201": {
+  "lat": 28.589385,
+  "lng": 77.066774,
+  "source": "dusib_swapped"
+ },
+ "202": {
+  "lat": 28.677278,
+  "lng": 77.262199,
+  "source": "dusib_swapped"
+ },
+ "203": {
+  "lat": 28.675827,
+  "lng": 77.259652,
+  "source": "dusib_swapped"
+ },
+ "204": {
+  "lat": 28.61295,
+  "lng": 77.310857,
+  "source": "dusib_swapped"
+ },
+ "205": {
+  "lat": 28.693225,
+  "lng": 77.327506,
+  "source": "dusib_swapped"
+ },
+ "206": {
+  "lat": 28.697405,
+  "lng": 77.114823,
+  "source": "dusib_swapped"
+ },
+ "207": {
+  "lat": 28.640329,
+  "lng": 77.232999,
+  "source": "dusib_swapped"
+ },
+ "209": {
+  "lat": 28.651836,
+  "lng": 77.236105,
+  "source": "dusib_swapped"
+ },
+ "21": {
+  "lat": 28.665898,
+  "lng": 77.211406,
+  "source": "dusib_swapped"
+ },
+ "210": {
+  "lat": 28.666666,
+  "lng": 77.224844,
+  "source": "dusib_swapped"
+ },
+ "211": {
+  "lat": 28.654429,
+  "lng": 77.203531,
+  "source": "dusib_swapped"
+ },
+ "212": {
+  "lat": 28.727522,
+  "lng": 77.15045,
+  "source": "dusib_swapped"
+ },
+ "213": {
+  "lat": 28.4902,
+  "lng": 77.3007,
+  "source": "dusib_swapped"
+ },
+ "214": {
+  "lat": 28.643356,
+  "lng": 77.316182,
+  "source": "dusib_swapped"
+ },
+ "215": {
+  "lat": 28.662947,
+  "lng": 77.236902,
+  "source": "dusib_swapped"
+ },
+ "218": {
+  "lat": 28.589472,
+  "lng": 77.227841,
+  "source": "dusib_swapped"
+ },
+ "22": {
+  "lat": 28.661603,
+  "lng": 77.139095,
+  "source": "dusib_swapped"
+ },
+ "220": {
+  "lat": 28.553045,
+  "lng": 77.180913,
+  "source": "dusib_swapped"
+ },
+ "221": {
+  "lat": 28.643333,
+  "lng": 77.227192,
+  "source": "dusib_swapped"
+ },
+ "222": {
+  "lat": 28.63913,
+  "lng": 77.09788,
+  "source": "dusib"
+ },
+ "223": {
+  "lat": 28.683319,
+  "lng": 77.147746,
+  "source": "dusib_swapped"
+ },
+ "224": {
+  "lat": 28.628297,
+  "lng": 77.074844,
+  "source": "dusib_swapped"
+ },
+ "225": {
+  "lat": 28.677285,
+  "lng": 77.262079,
+  "source": "dusib_swapped"
+ },
+ "226": {
+  "lat": 28.68317,
+  "lng": 77.147692,
+  "source": "dusib_swapped"
+ },
+ "228": {
+  "lat": 28.66109,
+  "lng": 77.237417,
+  "source": "dusib_swapped"
+ },
+ "229": {
+  "lat": 28.608408,
+  "lng": 77.052079,
+  "source": "dusib_swapped"
+ },
+ "23": {
+  "lat": 28.664884,
+  "lng": 77.227893,
+  "source": "dusib_swapped"
+ },
+ "230": {
+  "lat": 28.628338,
+  "lng": 77.074912,
+  "source": "dusib_swapped"
+ },
+ "233": {
+  "lat": 28.62767,
+  "lng": 77.20966,
+  "source": "dusib"
+ },
+ "234": {
+  "lat": 28.62741,
+  "lng": 77.20942,
+  "source": "dusib"
+ },
+ "236": {
+  "lat": 28.588172,
+  "lng": 77.256288,
+  "source": "dusib_swapped"
+ },
+ "237": {
+  "lat": 28.56274,
+  "lng": 77.25122,
+  "source": "dusib"
+ },
+ "238": {
+  "lat": 28.508438,
+  "lng": 77.18536,
+  "source": "dusib_swapped"
+ },
+ "24": {
+  "lat": 28.574842,
+  "lng": 77.223718,
+  "source": "dusib_swapped"
+ },
+ "242": {
+  "lat": 28.643364,
+  "lng": 77.316199,
+  "source": "dusib_swapped"
+ },
+ "243": {
+  "lat": 28.675983,
+  "lng": 77.2315,
+  "source": "dusib_swapped"
+ },
+ "244": {
+  "lat": 28.675955,
+  "lng": 77.231455,
+  "source": "dusib_swapped"
+ },
+ "245": {
+  "lat": 28.553083,
+  "lng": 77.180912,
+  "source": "dusib_swapped"
+ },
+ "246": {
+  "lat": 28.547834,
+  "lng": 77.288453,
+  "source": "dusib"
+ },
+ "248": {
+  "lat": 28.494523,
+  "lng": 77.164864,
+  "source": "dusib_swapped"
+ },
+ "249": {
+  "lat": 28.58813,
+  "lng": 77.2563,
+  "source": "dusib"
+ },
+ "25": {
+  "lat": 28.64153,
+  "lng": 77.23611,
+  "source": "dusib"
+ },
+ "250": {
+  "lat": 28.58813,
+  "lng": 77.2563,
+  "source": "dusib"
+ },
+ "251": {
+  "lat": 28.58813,
+  "lng": 77.2563,
+  "source": "dusib"
+ },
+ "252": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "253": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "254": {
+  "lat": 28.59039,
+  "lng": 77.25788,
+  "score": 0.74,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "255": {
+  "lat": 28.59039,
+  "lng": 77.25788,
+  "score": 0.74,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "258": {
+  "lat": 28.57744,
+  "lng": 77.06334,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "259": {
+  "lat": 28.68215,
+  "lng": 77.05693,
+  "score": 0.83,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "26": {
+  "lat": 28.662269,
+  "lng": 77.237259,
+  "source": "dusib_swapped"
+ },
+ "27": {
+  "lat": 28.66422,
+  "lng": 77.225629,
+  "source": "dusib_swapped"
+ },
+ "28": {
+  "lat": 28.651839,
+  "lng": 77.208039,
+  "source": "dusib_swapped"
+ },
+ "29": {
+  "lat": 28.656935,
+  "lng": 77.204884,
+  "source": "dusib_swapped"
+ },
+ "3": {
+  "lat": 28.677304,
+  "lng": 77.289406,
+  "source": "dusib_swapped"
+ },
+ "30": {
+  "lat": 28.64631,
+  "lng": 77.210788,
+  "source": "dusib_swapped"
+ },
+ "32": {
+  "lat": 28.65095,
+  "lng": 77.212232,
+  "source": "dusib_swapped"
+ },
+ "34": {
+  "lat": 28.67061,
+  "lng": 77.195372,
+  "source": "dusib_swapped"
+ },
+ "35": {
+  "lat": 28.668503,
+  "lng": 77.202922,
+  "source": "dusib_swapped"
+ },
+ "36": {
+  "lat": 28.57724,
+  "lng": 77.26316,
+  "source": "dusib"
+ },
+ "37": {
+  "lat": 28.64993,
+  "lng": 77.1832,
+  "source": "dusib"
+ },
+ "38": {
+  "lat": 28.647553,
+  "lng": 77.210047,
+  "source": "dusib_swapped"
+ },
+ "39": {
+  "lat": 28.667641,
+  "lng": 77.191477,
+  "source": "dusib_swapped"
+ },
+ "4": {
+  "lat": 28.71963,
+  "lng": 77.1672,
+  "source": "dusib"
+ },
+ "41": {
+  "lat": 28.608404,
+  "lng": 77.051982,
+  "source": "dusib_swapped"
+ },
+ "42": {
+  "lat": 28.612037,
+  "lng": 77.043588,
+  "source": "dusib_swapped"
+ },
+ "43": {
+  "lat": 28.59398,
+  "lng": 77.07211,
+  "source": "dusib"
+ },
+ "45": {
+  "lat": 28.80496,
+  "lng": 77.05312,
+  "source": "dusib"
+ },
+ "46": {
+  "lat": 28.73981,
+  "lng": 77.11242,
+  "source": "dusib"
+ },
+ "48": {
+  "lat": 28.65947,
+  "lng": 77.10831,
+  "source": "dusib"
+ },
+ "49": {
+  "lat": 28.64367,
+  "lng": 77.22837,
+  "source": "dusib"
+ },
+ "5": {
+  "lat": 28.726686,
+  "lng": 77.167765,
+  "source": "dusib_swapped"
+ },
+ "50": {
+  "lat": 28.670858,
+  "lng": 77.300312,
+  "source": "dusib_swapped"
+ },
+ "501": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "502": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "505": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "507": {
+  "lat": 28.54808,
+  "lng": 77.25358,
+  "score": 0.67,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "509": {
+  "lat": 28.54707,
+  "lng": 77.26358,
+  "score": 0.62,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "51": {
+  "lat": 28.64356,
+  "lng": 77.22852,
+  "source": "dusib"
+ },
+ "520": {
+  "lat": 28.704574,
+  "lng": 77.130588,
+  "source": "dusib"
+ },
+ "53": {
+  "lat": 28.64313,
+  "lng": 77.2241,
+  "source": "dusib"
+ },
+ "536": {
+  "lat": 28.5651,
+  "lng": 77.21348,
+  "source": "dusib"
+ },
+ "539": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "54": {
+  "lat": 28.642297,
+  "lng": 77.239446,
+  "source": "dusib_swapped"
+ },
+ "540": {
+  "lat": 28.652065,
+  "lng": 77.236023,
+  "source": "dusib"
+ },
+ "544": {
+  "lat": 28.68446,
+  "lng": 77.13995,
+  "score": 0.64,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "546": {
+  "lat": 28.63252,
+  "lng": 77.20866,
+  "score": 0.96,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "547": {
+  "lat": 28.63252,
+  "lng": 77.20866,
+  "score": 0.96,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "55": {
+  "lat": 28.523052,
+  "lng": 77.2395,
+  "source": "dusib_swapped"
+ },
+ "550": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "555": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "557": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "56": {
+  "lat": 28.64146,
+  "lng": 77.23606,
+  "source": "dusib"
+ },
+ "564": {
+  "lat": 28.68416,
+  "lng": 77.30976,
+  "score": 0.94,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "571": {
+  "lat": 28.63252,
+  "lng": 77.20866,
+  "score": 0.96,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "574": {
+  "lat": 28.566572,
+  "lng": 77.207988,
+  "source": "dusib"
+ },
+ "575": {
+  "lat": 28.563815,
+  "lng": 77.207749,
+  "source": "dusib"
+ },
+ "576": {
+  "lat": 28.65023,
+  "lng": 77.23498,
+  "score": 0.96,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "579": {
+  "lat": 28.563832,
+  "lng": 77.207777,
+  "source": "dusib"
+ },
+ "58": {
+  "lat": 28.663457,
+  "lng": 77.228466,
+  "source": "dusib_swapped"
+ },
+ "581": {
+  "lat": 28.61857,
+  "lng": 77.3128,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "582": {
+  "lat": 28.58676,
+  "lng": 77.2593,
+  "score": 0.64,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "584": {
+  "lat": 28.56666,
+  "lng": 77.20808,
+  "score": 0.95,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "588": {
+  "lat": 28.68416,
+  "lng": 77.30976,
+  "score": 0.94,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "59": {
+  "lat": 28.69895,
+  "lng": 77.22536,
+  "source": "dusib"
+ },
+ "591": {
+  "lat": 28.67254,
+  "lng": 77.27632,
+  "score": 0.86,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "6": {
+  "lat": 28.652164,
+  "lng": 77.203898,
+  "source": "dusib_swapped"
+ },
+ "600": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "601": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "605": {
+  "lat": 28.63252,
+  "lng": 77.20866,
+  "score": 0.96,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "608": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "609": {
+  "lat": 28.64549,
+  "lng": 77.22488,
+  "source": "dusib"
+ },
+ "614": {
+  "lat": 28.55094,
+  "lng": 77.25849,
+  "source": "dusib"
+ },
+ "616": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "618": {
+  "lat": 28.60927,
+  "lng": 77.28618,
+  "score": 0.66,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "619": {
+  "lat": 28.56802,
+  "lng": 77.2084,
+  "score": 0.74,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "62": {
+  "lat": 28.57974,
+  "lng": 77.26266,
+  "source": "dusib"
+ },
+ "620": {
+  "lat": 28.56802,
+  "lng": 77.2084,
+  "score": 0.74,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "621": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "622": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "626": {
+  "lat": 28.6424,
+  "lng": 77.23235,
+  "score": 0.76,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "628": {
+  "lat": 28.68538,
+  "lng": 77.19215,
+  "score": 0.88,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "629": {
+  "lat": 28.664884,
+  "lng": 77.227893,
+  "source": "dusib_swapped"
+ },
+ "63": {
+  "lat": 28.53037,
+  "lng": 77.25718,
+  "source": "dusib_swapped"
+ },
+ "630": {
+  "lat": 28.661603,
+  "lng": 77.139095,
+  "source": "dusib_swapped"
+ },
+ "635": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "637": {
+  "lat": 28.64008,
+  "lng": 77.23469,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "638": {
+  "lat": 28.58522,
+  "lng": 77.29974,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "639": {
+  "lat": 28.54421,
+  "lng": 77.20296,
+  "score": 0.79,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "64": {
+  "lat": 28.686949,
+  "lng": 77.328084,
+  "source": "dusib_swapped"
+ },
+ "640": {
+  "lat": 28.65563,
+  "lng": 77.26399,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "641": {
+  "lat": 28.69954,
+  "lng": 77.29171,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "642": {
+  "lat": 28.61311,
+  "lng": 77.31265,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "644": {
+  "lat": 28.71143,
+  "lng": 77.11177,
+  "score": 0.99,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "65": {
+  "lat": 28.57489,
+  "lng": 77.22376,
+  "source": "dusib"
+ },
+ "650": {
+  "lat": 28.64947,
+  "lng": 77.24018,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "652": {
+  "lat": 28.70884,
+  "lng": 77.07142,
+  "score": 0.75,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "653": {
+  "lat": 28.70884,
+  "lng": 77.07142,
+  "score": 0.75,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "655": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "656": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "657": {
+  "lat": 28.70253,
+  "lng": 77.08186,
+  "score": 0.66,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "66": {
+  "lat": 28.66076,
+  "lng": 77.22473,
+  "source": "dusib"
+ },
+ "661": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "662": {
+  "lat": 28.59039,
+  "lng": 77.25788,
+  "score": 0.6,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "664": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "667": {
+  "lat": 28.63252,
+  "lng": 77.20866,
+  "score": 0.96,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "668": {
+  "lat": 28.63252,
+  "lng": 77.20866,
+  "score": 0.96,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "669": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "67": {
+  "lat": 28.69243,
+  "lng": 77.085567,
+  "source": "dusib_swapped"
+ },
+ "671": {
+  "lat": 28.49531,
+  "lng": 77.1607,
+  "score": 0.82,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "672": {
+  "lat": 28.55018,
+  "lng": 77.26306,
+  "score": 0.95,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "673": {
+  "lat": 28.549,
+  "lng": 77.25821,
+  "score": 0.76,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "674": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "675": {
+  "lat": 28.55899,
+  "lng": 77.26324,
+  "score": 0.94,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "676": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "679": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "68": {
+  "lat": 28.688844,
+  "lng": 77.192461,
+  "source": "dusib_swapped"
+ },
+ "681": {
+  "lat": 28.64048,
+  "lng": 77.23669,
+  "score": 0.81,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "685": {
+  "lat": 28.65023,
+  "lng": 77.23498,
+  "score": 0.81,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "687": {
+  "lat": 28.69053,
+  "lng": 77.09295,
+  "score": 0.91,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "69": {
+  "lat": 28.59845,
+  "lng": 77.305412,
+  "source": "dusib_swapped"
+ },
+ "691": {
+  "lat": 28.64697,
+  "lng": 77.31741,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "693": {
+  "lat": 28.64068,
+  "lng": 77.23911,
+  "score": 0.64,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "695": {
+  "lat": 28.63252,
+  "lng": 77.20866,
+  "score": 0.96,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "696": {
+  "lat": 28.63252,
+  "lng": 77.20866,
+  "score": 0.96,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "697": {
+  "lat": 28.74323,
+  "lng": 77.19949,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "698": {
+  "lat": 28.54808,
+  "lng": 77.25358,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "7": {
+  "lat": 28.65771,
+  "lng": 77.2181,
+  "source": "dusib"
+ },
+ "70": {
+  "lat": 28.676058,
+  "lng": 77.269241,
+  "source": "dusib_swapped"
+ },
+ "701": {
+  "lat": 28.60708,
+  "lng": 77.04201,
+  "score": 0.88,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "702": {
+  "lat": 28.60708,
+  "lng": 77.04201,
+  "score": 0.88,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "703": {
+  "lat": 28.65517,
+  "lng": 77.26912,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "704": {
+  "lat": 28.65517,
+  "lng": 77.26912,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "705": {
+  "lat": 28.56985,
+  "lng": 77.18555,
+  "score": 0.89,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "706": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "707": {
+  "lat": 28.54517,
+  "lng": 77.31158,
+  "score": 0.81,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "708": {
+  "lat": 28.61458,
+  "lng": 77.27574,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "709": {
+  "lat": 28.52467,
+  "lng": 77.19244,
+  "score": 0.72,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "71": {
+  "lat": 28.669065,
+  "lng": 77.303234,
+  "source": "dusib_swapped"
+ },
+ "710": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "711": {
+  "lat": 28.58894,
+  "lng": 77.30157,
+  "score": 0.88,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "712": {
+  "lat": 28.56292,
+  "lng": 77.16792,
+  "score": 0.73,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "713": {
+  "lat": 28.54517,
+  "lng": 77.31158,
+  "score": 0.81,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "714": {
+  "lat": 28.54517,
+  "lng": 77.31158,
+  "score": 0.81,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "717": {
+  "lat": 28.5906,
+  "lng": 77.29828,
+  "score": 0.82,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "72": {
+  "lat": 28.69885,
+  "lng": 77.07457,
+  "source": "dusib"
+ },
+ "722": {
+  "lat": null,
+  "lng": null,
+  "source": "zero"
+ },
+ "727": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "728": {
+  "lat": 28.5799,
+  "lng": 77.21548,
+  "score": 0.62,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "730": {
+  "lat": 28.70304,
+  "lng": 77.09968,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "731": {
+  "lat": 28.70304,
+  "lng": 77.09968,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "732": {
+  "lat": 28.70304,
+  "lng": 77.09968,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "733": {
+  "lat": 28.71718,
+  "lng": 77.06442,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "734": {
+  "lat": 28.71718,
+  "lng": 77.06442,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "735": {
+  "lat": 28.71718,
+  "lng": 77.06442,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "736": {
+  "lat": 28.54764,
+  "lng": 77.26279,
+  "score": 0.95,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "739": {
+  "lat": 28.55831,
+  "lng": 77.27229,
+  "score": 0.92,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "74": {
+  "lat": 28.57912,
+  "lng": 77.022729,
+  "source": "dusib_swapped"
+ },
+ "740": {
+  "lat": 28.55899,
+  "lng": 77.26324,
+  "score": 0.94,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "741": {
+  "lat": 28.56148,
+  "lng": 77.21228,
+  "score": 0.71,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "742": {
+  "lat": 28.5799,
+  "lng": 77.21548,
+  "score": 0.81,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "743": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "744": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "745": {
+  "lat": 28.65285,
+  "lng": 77.26856,
+  "score": 0.8,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "746": {
+  "lat": 28.54911,
+  "lng": 77.25009,
+  "score": 0.62,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "747": {
+  "lat": 28.61704,
+  "lng": 77.28774,
+  "score": 0.63,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "748": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "75": {
+  "lat": 28.61539,
+  "lng": 77.115778,
+  "source": "dusib_swapped"
+ },
+ "752": {
+  "lat": 28.69042,
+  "lng": 77.09435,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "754": {
+  "lat": 28.68199,
+  "lng": 77.14724,
+  "score": 0.81,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "755": {
+  "lat": 28.68446,
+  "lng": 77.13995,
+  "score": 0.64,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "756": {
+  "lat": 28.69895,
+  "lng": 77.22536,
+  "source": "dusib"
+ },
+ "757": {
+  "lat": 28.647553,
+  "lng": 77.210047,
+  "source": "dusib_swapped"
+ },
+ "758": {
+  "lat": 28.6688,
+  "lng": 77.17846,
+  "score": 1.0,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "759": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "76": {
+  "lat": 28.68158,
+  "lng": 77.08949,
+  "source": "dusib"
+ },
+ "761": {
+  "lat": 28.66665,
+  "lng": 77.1998,
+  "score": 0.72,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "762": {
+  "lat": 28.66665,
+  "lng": 77.1998,
+  "score": 0.72,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "764": {
+  "lat": 28.71962,
+  "lng": 77.10851,
+  "score": 0.9,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "765": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "77": {
+  "lat": 28.703121,
+  "lng": 77.282817,
+  "source": "dusib_swapped"
+ },
+ "771": {
+  "lat": 28.5799,
+  "lng": 77.21548,
+  "score": 0.81,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "773": {
+  "lat": 28.56767,
+  "lng": 77.2081,
+  "score": 0.91,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "774": {
+  "lat": 28.68416,
+  "lng": 77.30976,
+  "score": 0.94,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "775": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "776": {
+  "lat": 28.58074,
+  "lng": 77.24707,
+  "score": 0.94,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "777": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "778": {
+  "lat": 28.67452,
+  "lng": 77.13092,
+  "score": 0.97,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "779": {
+  "lat": 28.67452,
+  "lng": 77.13092,
+  "score": 0.79,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "78": {
+  "lat": 28.71433,
+  "lng": 77.16732,
+  "source": "dusib"
+ },
+ "780": {
+  "lat": 28.67596,
+  "lng": 77.11962,
+  "score": 0.8,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "781": {
+  "lat": 28.67643,
+  "lng": 77.1204,
+  "score": 0.91,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "784": {
+  "lat": 28.563815,
+  "lng": 77.207749,
+  "source": "dusib"
+ },
+ "785": {
+  "lat": 28.67542,
+  "lng": 77.2012,
+  "score": 0.95,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "786": {
+  "lat": 28.64024,
+  "lng": 77.20934,
+  "score": 0.95,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "787": {
+  "lat": 28.64024,
+  "lng": 77.20934,
+  "score": 0.95,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "788": {
+  "lat": 28.63916,
+  "lng": 77.23534,
+  "score": 0.61,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "789": {
+  "lat": 28.63916,
+  "lng": 77.23534,
+  "score": 0.61,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "790": {
+  "lat": 28.63916,
+  "lng": 77.23534,
+  "score": 0.61,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "791": {
+  "lat": null,
+  "lng": null,
+  "source": "zero"
+ },
+ "792": {
+  "lat": null,
+  "lng": null,
+  "source": "zero"
+ },
+ "793": {
+  "lat": null,
+  "lng": null,
+  "source": "zero"
+ },
+ "794": {
+  "lat": null,
+  "lng": null,
+  "source": "zero"
+ },
+ "795": {
+  "lat": null,
+  "lng": null,
+  "source": "zero"
+ },
+ "796": {
+  "lat": null,
+  "lng": null,
+  "source": "zero"
+ },
+ "797": {
+  "lat": null,
+  "lng": null,
+  "source": "zero"
+ },
+ "798": {
+  "lat": null,
+  "lng": null,
+  "source": "zero"
+ },
+ "799": {
+  "lat": null,
+  "lng": null,
+  "source": "zero"
+ },
+ "8": {
+  "lat": 28.6548,
+  "lng": 77.12438,
+  "source": "dusib"
+ },
+ "80": {
+  "lat": 28.705291,
+  "lng": 77.268213,
+  "source": "dusib_swapped"
+ },
+ "800": {
+  "lat": null,
+  "lng": null,
+  "source": "zero"
+ },
+ "81": {
+  "lat": 28.698347,
+  "lng": 77.224432,
+  "source": "dusib_swapped"
+ },
+ "812": {
+  "lat": null,
+  "lng": null,
+  "source": "zero"
+ },
+ "813": {
+  "lat": 28.62769,
+  "lng": 77.19964,
+  "score": 0.8,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "814": {
+  "lat": 28.62769,
+  "lng": 77.19964,
+  "score": 0.8,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "815": {
+  "lat": 28.62769,
+  "lng": 77.19964,
+  "score": 0.8,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "816": {
+  "lat": 28.62769,
+  "lng": 77.19964,
+  "score": 0.8,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "817": {
+  "lat": 28.62769,
+  "lng": 77.19964,
+  "score": 0.8,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "818": {
+  "lat": 28.62769,
+  "lng": 77.19964,
+  "score": 0.8,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "819": {
+  "lat": 28.63589,
+  "lng": 77.21436,
+  "score": 0.75,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "820": {
+  "lat": 28.63589,
+  "lng": 77.21436,
+  "score": 0.75,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "821": {
+  "lat": 28.63589,
+  "lng": 77.21436,
+  "score": 0.75,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "822": {
+  "lat": 28.63589,
+  "lng": 77.21436,
+  "score": 0.75,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "823": {
+  "lat": 28.63589,
+  "lng": 77.21436,
+  "score": 0.75,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "824": {
+  "lat": 28.63589,
+  "lng": 77.21436,
+  "score": 0.75,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "825": {
+  "lat": 28.63589,
+  "lng": 77.21436,
+  "score": 0.75,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "826": {
+  "lat": 28.63589,
+  "lng": 77.21436,
+  "score": 0.75,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "827": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "828": {
+  "lat": 28.54866,
+  "lng": 77.24925,
+  "score": 0.75,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "829": {
+  "lat": 28.54866,
+  "lng": 77.24925,
+  "score": 0.75,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "83": {
+  "lat": 28.643044,
+  "lng": 77.227396,
+  "source": "dusib_swapped"
+ },
+ "830": {
+  "lat": 28.54866,
+  "lng": 77.24925,
+  "score": 0.75,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "831": {
+  "lat": 28.56184,
+  "lng": 77.20065,
+  "score": 0.68,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "832": {
+  "lat": 28.57132,
+  "lng": 77.21418,
+  "score": 0.88,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "833": {
+  "lat": 28.57728,
+  "lng": 77.20813,
+  "score": 0.89,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "834": {
+  "lat": 28.58338,
+  "lng": 77.16649,
+  "score": 0.87,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "835": {
+  "lat": 28.68444,
+  "lng": 77.15651,
+  "score": 0.76,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "836": {
+  "lat": 28.62294,
+  "lng": 77.06416,
+  "score": 0.69,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "837": {
+  "lat": 28.60596,
+  "lng": 77.30952,
+  "score": 0.6,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "838": {
+  "lat": 28.57523,
+  "lng": 77.18709,
+  "score": 0.75,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "839": {
+  "lat": 28.57643,
+  "lng": 77.26405,
+  "score": 0.79,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "84": {
+  "lat": 28.62786,
+  "lng": 77.20935,
+  "source": "dusib"
+ },
+ "840": {
+  "lat": 28.56162,
+  "lng": 77.20243,
+  "score": 0.87,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "841": {
+  "lat": 28.55614,
+  "lng": 77.20123,
+  "score": 0.77,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "842": {
+  "lat": 28.5557,
+  "lng": 77.18405,
+  "score": 0.65,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "843": {
+  "lat": null,
+  "lng": null,
+  "source": "missing"
+ },
+ "844": {
+  "lat": 28.56282,
+  "lng": 77.19393,
+  "score": 0.65,
+  "source": "geocoded",
+  "was": "missing"
+ },
+ "845": {
+  "lat": 28.56308,
+  "lng": 77.19561,
+  "score": 0.79,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "846": {
+  "lat": 28.56308,
+  "lng": 77.19561,
+  "score": 0.79,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "847": {
+  "lat": 28.56308,
+  "lng": 77.19561,
+  "score": 0.79,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "848": {
+  "lat": 28.56308,
+  "lng": 77.19561,
+  "score": 0.79,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "849": {
+  "lat": 28.56308,
+  "lng": 77.19561,
+  "score": 0.79,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "85": {
+  "lat": 28.62769,
+  "lng": 77.20932,
+  "source": "dusib"
+ },
+ "850": {
+  "lat": 28.56308,
+  "lng": 77.19561,
+  "score": 0.79,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "851": {
+  "lat": 28.56767,
+  "lng": 77.2081,
+  "score": 0.86,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "852": {
+  "lat": 28.56767,
+  "lng": 77.2081,
+  "score": 0.86,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "853": {
+  "lat": 28.56767,
+  "lng": 77.2081,
+  "score": 0.86,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "854": {
+  "lat": 28.56767,
+  "lng": 77.2081,
+  "score": 0.86,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "855": {
+  "lat": 28.56767,
+  "lng": 77.2081,
+  "score": 0.86,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "856": {
+  "lat": 28.56767,
+  "lng": 77.2081,
+  "score": 0.82,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "857": {
+  "lat": null,
+  "lng": null,
+  "source": "zero"
+ },
+ "858": {
+  "lat": 28.62459,
+  "lng": 77.19801,
+  "score": 0.94,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "859": {
+  "lat": 28.62459,
+  "lng": 77.19801,
+  "score": 0.94,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "86": {
+  "lat": 28.589552,
+  "lng": 77.22779,
+  "source": "dusib_swapped"
+ },
+ "860": {
+  "lat": 28.62459,
+  "lng": 77.19801,
+  "score": 0.94,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "861": {
+  "lat": 28.63513,
+  "lng": 77.21483,
+  "score": 0.91,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "862": {
+  "lat": 28.63823,
+  "lng": 77.21082,
+  "score": 0.8,
+  "source": "geocoded",
+  "was": "zero"
+ },
+ "88": {
+  "lat": 28.550444,
+  "lng": 77.254564,
+  "source": "dusib_swapped"
+ },
+ "89": {
+  "lat": 28.66374,
+  "lng": 77.2198,
+  "source": "dusib"
+ },
+ "9": {
+  "lat": 28.69243,
+  "lng": 77.085567,
+  "source": "dusib_swapped"
+ },
+ "90": {
+  "lat": 28.62733,
+  "lng": 77.0797,
+  "source": "dusib"
+ },
+ "91": {
+  "lat": 28.58023,
+  "lng": 77.21135,
+  "source": "dusib"
+ },
+ "92": {
+  "lat": 28.63911,
+  "lng": 77.09774,
+  "source": "dusib"
+ },
+ "93": {
+  "lat": 28.632229,
+  "lng": 77.110546,
+  "source": "dusib_swapped"
+ },
+ "94": {
+  "lat": 28.552832,
+  "lng": 77.181011,
+  "source": "dusib_swapped"
+ },
+ "95": {
+  "lat": 28.62318,
+  "lng": 77.27689,
+  "source": "dusib"
+ },
+ "96": {
+  "lat": 28.674861,
+  "lng": 77.298113,
+  "source": "dusib_swapped"
+ },
+ "98": {
+  "lat": 28.6614,
+  "lng": 77.24495,
+  "source": "dusib"
+ },
+ "99": {
+  "lat": 28.650719,
+  "lng": 77.236082,
+  "source": "dusib_swapped"
+ }
+}

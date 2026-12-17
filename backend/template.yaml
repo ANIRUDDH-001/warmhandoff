@@ -1,0 +1,186 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: WarmHandoff - evidence-aware night-shelter referrals for Delhi (Winter Hacks 2026)
+
+# Cost and safety notes (docs/AWS_CHECKLIST.md):
+# - No reserved concurrency: the account limit is 10, so none can be reserved.
+# - API throttling caps request rate; logs kept 3 days; S3 objects expire after 30 days.
+# - DynamoDB on-demand with TTL clean-up; no PITR, streams or global tables.
+# - The session signing key is an SSM SecureString created outside this template;
+#   only its name appears here.
+
+Parameters:
+  AllowedOrigins:
+    Type: CommaDelimitedList
+    Default: "http://localhost:5173"
+  SessionKeyParam:
+    Type: String
+    Default: /warmhandoff/session-key
+  ReplySeconds:
+    Type: Number
+    Default: 180
+  HoldMinutes:
+    Type: Number
+    Default: 30
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [arm64]
+    CodeUri: src/
+    MemorySize: 512
+    Timeout: 15
+    Environment:
+      Variables:
+        TABLE: !Ref Table
+        BUCKET: !Ref Bucket
+
+Resources:
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - { Id: expire-old-snapshots, Status: Enabled, ExpirationInDays: 30 }
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+
+  ExpiryScheduleGroup:
+    Type: AWS::Scheduler::ScheduleGroup
+    Properties:
+      Name: !Sub "${AWS::StackName}-expiry"
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
+      Policies:
+        - PolicyName: invoke-expiry
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt ExpiryFunction.Arn
+
+  ApiLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { RetentionInDays: 3 }
+  ExpiryLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { RetentionInDays: 3 }
+  IngestLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { RetentionInDays: 3 }
+
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: !Ref AllowedOrigins
+        AllowMethods: [GET, POST, PUT, OPTIONS]
+        AllowHeaders: [authorization, content-type, idempotency-key]
+        MaxAge: 600
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 40
+        ThrottlingRateLimit: 20
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: warmhandoff.api.handler
+      LoggingConfig: { LogGroup: !Ref ApiLogs }
+      Environment:
+        Variables:
+          SESSION_KEY_PARAM: !Ref SessionKeyParam
+          EXPIRY_ARN: !GetAtt ExpiryFunction.Arn
+          SCHEDULER_ROLE_ARN: !GetAtt SchedulerRole.Arn
+          SCHEDULE_GROUP: !Ref ExpiryScheduleGroup
+          REPLY_SECONDS: !Ref ReplySeconds
+          HOLD_MINUTES: !Ref HoldMinutes
+          ROUTING: location
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+        - S3ReadPolicy: { BucketName: !Ref Bucket }
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SessionKeyParam}"
+            - Effect: Allow
+              Action: geo-routes:CalculateRouteMatrix
+              Resource: !Sub "arn:aws:geo-routes:${AWS::Region}::provider/default"
+            - Effect: Allow
+              Action: scheduler:CreateSchedule
+              Resource: !Sub "arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${ExpiryScheduleGroup}/*"
+            - Effect: Allow
+              Action: iam:PassRole
+              Resource: !GetAtt SchedulerRole.Arn
+      Events:
+        Any:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: ANY
+
+  ExpiryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: warmhandoff.api.expiry_handler
+      LoggingConfig: { LogGroup: !Ref ExpiryLogs }
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: warmhandoff.ingest.pipeline.handler
+      Timeout: 90
+      LoggingConfig: { LogGroup: !Ref IngestLogs }
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+        - S3CrudPolicy: { BucketName: !Ref Bucket }
+      Events:
+        Every3Hours:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(3 hours)
+            FlexibleTimeWindow: { Mode: FLEXIBLE, MaximumWindowInMinutes: 15 }
+            RetryPolicy: { MaximumRetryAttempts: 1 }
+
+Outputs:
+  ApiUrl:
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  Table:
+    Value: !Ref Table
+  Bucket:
+    Value: !Ref Bucket
+  IngestFunction:
+    Value: !Ref IngestFunction

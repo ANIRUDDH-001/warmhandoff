@@ -15,7 +15,9 @@ from __future__ import annotations
 import re
 
 # A popup: <div id="sp16" style="display:none"> ... </table> ... </div> </div>
-_POPUP = re.compile(r'<div id="sp(\d+)"[^>]*>.*?</table>.*?</div>\s*</div>', re.S)
+# (?!\s*</div>) skips popups that were already emptied, so sanitise() is idempotent
+# and can never swallow the page between an empty popup and a later table.
+_POPUP = re.compile(r'<div id="sp(\d+)"(?![^>]*data-nsid)[^>]*>(?!\s*</div>).*?</table>.*?</div>\s*</div>', re.S)
 _NSID = re.compile(r"ns-detail\.php\?nsid=(\d+)")
 _REPORTED_BY = re.compile(r"Reported by\s+[^\"<]*?\s+On\s+", re.I)
 _SCRIPT = re.compile(r"<script\b.*?</script>", re.S | re.I)

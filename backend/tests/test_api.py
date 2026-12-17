@@ -1,0 +1,181 @@
+"""End-to-end through the Lambda handlers on moto: ingest → publish → API → referral."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+import boto3
+import pytest
+from moto import mock_aws
+
+FIXTURE = Path(__file__).parent / "fixtures" / "occupancy-2026-12-17.sanitised.html"
+FETCH_TIME = datetime(2026, 12, 17, 8, 30, tzinfo=timezone.utc).timestamp()
+
+
+@pytest.fixture
+def env(monkeypatch):
+    monkeypatch.setenv("TABLE", "t")
+    monkeypatch.setenv("BUCKET", "wh-test-bucket")
+    monkeypatch.setenv("SESSION_KEY", "k" * 32)
+    monkeypatch.setenv("ROUTING", "straight")
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "ap-southeast-2")
+    with mock_aws():
+        ddb = boto3.client("dynamodb")
+        ddb.create_table(
+            TableName="t", BillingMode="PAY_PER_REQUEST",
+            AttributeDefinitions=[{"AttributeName": "pk", "AttributeType": "S"}, {"AttributeName": "sk", "AttributeType": "S"}],
+            KeySchema=[{"AttributeName": "pk", "KeyType": "HASH"}, {"AttributeName": "sk", "KeyType": "RANGE"}],
+        )
+        boto3.client("s3").create_bucket(Bucket="wh-test-bucket", CreateBucketConfiguration={"LocationConstraint": "ap-southeast-2"})
+        from warmhandoff import api, auth
+
+        api._clients.clear()
+        api._snap.update({"checked": 0.0, "id": None, "data": None})
+        auth._key_cache = None
+        yield api
+
+
+def publish(now=FETCH_TIME, html=None, force=False):
+    from warmhandoff.ingest.pipeline import Publisher, run
+
+    pub = Publisher(boto3.client("s3"), boto3.client("dynamodb"), "wh-test-bucket", "t")
+    return run(pub, fetcher=lambda: html or FIXTURE.read_text(encoding="utf-8"), now=now, force=force)
+
+
+def call(api, method, path, body=None, token=None, headers=None, now=None, monkeypatch=None):
+    h = dict(headers or {})
+    if token:
+        h["Authorization"] = f"Bearer {token}"
+    event = {"rawPath": path, "requestContext": {"http": {"method": method}}, "headers": h,
+             "body": json.dumps(body) if body is not None else None}
+    r = api.handler(event, None)
+    return r["statusCode"], json.loads(r["body"])
+
+
+# ---------- ingest ----------
+
+
+def test_publish_then_skip_then_failure_keeps_last_good(env):
+    r = publish()
+    assert r["status"] == "published"
+    assert publish(now=FETCH_TIME + 60)["status"] == "skipped"
+    bad = publish(now=FETCH_TIME + 4 * 3600, html="<html>maintenance</html>")
+    assert bad["status"] == "failed" and bad["snapshot_id"] == r["snapshot_id"]
+    code, city = call(env, "GET", "/city")
+    assert code == 200 and city["snapshot_id"] == r["snapshot_id"]
+    assert city["ingest"]["ok"] is False
+
+
+def test_contact_leak_blocks_publication(env):
+    publish()
+    leaked = FIXTURE.read_text(encoding="utf-8").replace("</body>", "<p>9812345678</p></body>")
+    assert publish(now=FETCH_TIME + 4 * 3600, html=leaked)["status"] == "failed"
+
+
+def test_city_summary_counts_reporting_shelters_only(env):
+    publish()
+    code, city = call(env, "GET", "/city")
+    s = city["summary"]
+    assert (s["shelters"], s["reporting"], s["occupied"], s["reporting_capacity"]) == (382, 240, 5831, 15358)
+    assert city["last_night"] == "2026-12-16"
+    kabir = next(x for x in city["shelters"] if x["code"] == "191")
+    assert kabir["last_night_count"] is None and kabir["last"]["count"] is None
+    assert "nsid" not in json.dumps(city["shelters"][0])
+
+
+def test_no_data_yet_is_503(env):
+    code, body = call(env, "GET", "/city")
+    assert code == 503 and body["error"]["code"] == "no_data"
+
+
+# ---------- sessions and options ----------
+
+
+def test_options_require_a_volunteer_session(env):
+    publish()
+    code, _ = call(env, "POST", "/options", {"people": [{"category": "woman"}], "pickup": {"lat": 28.65, "lng": 77.23}})
+    assert code == 401
+
+
+def _session(api):
+    code, s = call(api, "POST", "/sessions")
+    assert code == 201
+    return s["token"]
+
+
+INTAKE = {"people": [{"category": "woman", "needs": {"wheelchair": "no"}},
+                     {"category": "girl", "needs": {"wheelchair": "unknown"}}],
+          "pickup": {"lat": 28.65432, "lng": 77.21987}, "note": "Call 9812345678 first"}
+
+
+def test_options_shape_and_privacy(env):
+    publish()
+    tok = _session(env)
+    code, d = call(env, "POST", "/options", INTAKE, tok)
+    assert code == 200, d
+    assert d["intake"]["pickup"] == {"lat": 28.654, "lng": 77.22}
+    assert "9812345678" not in json.dumps(d)
+    assert d["outcome"] in ("recommend", "confirm_first", "abstain")
+    assert 1 <= len(d["options"]) <= 5
+    assert any("step-free" in n for n in d["notes"])
+
+
+@pytest.mark.parametrize("bad", [
+    {"people": [], "pickup": {"lat": 28.6, "lng": 77.2}},
+    {"people": [{"category": "alien"}], "pickup": {"lat": 28.6, "lng": 77.2}},
+    {"people": [{"category": "woman"}], "pickup": {"lat": 19.0, "lng": 72.8}},
+    {"people": [{"category": "woman", "needs": {"wheelchair": "maybe"}}], "pickup": {"lat": 28.6, "lng": 77.2}},
+])
+def test_intake_validation(env, bad):
+    publish()
+    code, body = call(env, "POST", "/options", bad, _session(env))
+    assert code == 400 and "error" in body
+
+
+# ---------- referral through the API ----------
+
+
+def test_referral_flow_with_idempotency_and_isolation(env):
+    publish()
+    tok = _session(env)
+    _, d = call(env, "POST", "/options", INTAKE, tok)
+    opts = [{"code": o["code"], "eta_s": o["travel"]["seconds"]} for o in d["options"]]
+    body = {"intake": INTAKE, "options": opts, "choice": 0}
+    code, r1 = call(env, "POST", "/referrals", body, tok, {"Idempotency-Key": "abc12345"})
+    assert code == 201 and r1["state"] == "REQUESTED" and r1["seconds_left"] > 0
+    code, r2 = call(env, "POST", "/referrals", body, tok, {"Idempotency-Key": "abc12345"})
+    assert code == 200 and r2["id"] == r1["id"]
+    assert "9812345678" not in json.dumps(r1)
+
+    other = _session(env)
+    code, _ = call(env, "GET", f"/referrals/{r1['id']}", token=other)
+    assert code == 404
+
+    code, ct = call(env, "POST", "/sessions/caretaker", token=tok)
+    assert code == 201 and ct["simulated"] is True
+    ctok = ct["token"]
+    code, _ = call(env, "POST", f"/caretaker/referrals/{r1['id']}/confirm", {}, tok)
+    assert code == 401  # volunteer cannot act as caretaker
+    code, err = call(env, "POST", f"/caretaker/referrals/{r1['id']}/confirm", {}, ctok)
+    assert code == 409 and "free places" in err["error"]["message"]
+    call(env, "PUT", f"/caretaker/places/{opts[0]['code']}", {"free": 2}, ctok)
+    code, held = call(env, "POST", f"/caretaker/referrals/{r1['id']}/confirm", {"hold_minutes": 30}, ctok)
+    assert code == 200 and held["state"] == "HELD"
+    assert "arrival_after_hold" in held
+    code, lst = call(env, "GET", "/referrals", token=tok)
+    assert [r["id"] for r in lst["referrals"]] == [r1["id"]]
+
+
+def test_missing_idempotency_key(env):
+    publish()
+    code, body = call(env, "POST", "/referrals", {"intake": INTAKE, "options": [{"code": "018"}]}, _session(env))
+    assert code == 400 and body["error"]["code"] == "idempotency_key"
+
+
+def test_unknown_route_and_bad_json(env):
+    assert call(env, "GET", "/nope")[0] == 404
+    r = env.handler({"rawPath": "/options", "requestContext": {"http": {"method": "POST"}}, "headers": {},
+                     "body": "{not json"}, None)
+    assert r["statusCode"] == 400

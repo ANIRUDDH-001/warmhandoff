@@ -31,10 +31,11 @@ class Category(str, Enum):
     TRANSGENDER = "transgender"
     GIRL = "girl"  # under 18
     BOY = "boy"  # under 18
-    NOT_DISCLOSED = "not_disclosed"
+    CHILD = "child"  # under 18, gender not disclosed
+    NOT_DISCLOSED = "not_disclosed"  # adult, gender not disclosed
 
 
-CHILDREN = {Category.GIRL, Category.BOY}
+CHILDREN = {Category.GIRL, Category.BOY, Category.CHILD}
 ADULTS = {Category.WOMAN, Category.MAN, Category.TRANSGENDER}
 
 
@@ -106,7 +107,8 @@ def _worst(verdicts: list[Verdict]) -> Verdict:
 
 _SUBJECT = {
     Category.WOMAN: "Women", Category.MAN: "Men", Category.TRANSGENDER: "Transgender people",
-    Category.GIRL: "Children", Category.BOY: "Children", Category.NOT_DISCLOSED: "Gender not disclosed",
+    Category.GIRL: "Children", Category.BOY: "Children", Category.CHILD: "Children",
+    Category.NOT_DISCLOSED: "Gender not disclosed",
 }
 
 

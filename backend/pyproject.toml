@@ -6,7 +6,12 @@ requires-python = ">=3.12"
 dependencies = []
 
 [dependency-groups]
-dev = ["pytest>=8", "boto3>=1.35", "moto[dynamodb,s3,scheduler]>=5"]
+dev = [
+    "pytest>=8",
+    "boto3>=1.35",
+    "moto[dynamodb,s3,scheduler]>=5",
+    "botocore[crt]>=1.45.2",
+]
 
 [build-system]
 requires = ["hatchling"]
