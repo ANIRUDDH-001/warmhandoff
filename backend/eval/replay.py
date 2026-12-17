@@ -29,7 +29,7 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from warmhandoff.domain.ranking import (
-    IST, MAX_STRAIGHT_M, NightCount, Outcome, ShelterFacts, decide, evidence, haversine_m,
+    IST, MAX_STRAIGHT_M, NightCount, ShelterFacts, Tier, decide, evidence, haversine_m, is_general,
     latest_reported_night,
 )
 from warmhandoff.domain.suitability import Category, Person, Verdict, assess
@@ -39,6 +39,7 @@ DATA = HERE / "data"
 LABELS = HERE / "labelling"
 RESULTS = HERE.parent.parent / "docs" / "RESULTS.md"
 SEED = 2026
+TEST_SEED = 2027
 DECISION_HOUR = 23
 TOP = 5
 
@@ -130,7 +131,13 @@ def target_nights(shelters: list[ShelterFacts]) -> list[date]:
     return nights[1:]
 
 
-def make_cases(shelters: list[ShelterFacts], seed: int = SEED) -> list[Case]:
+def split_nights(shelters: list[ShelterFacts]) -> tuple[list[date], list[date]]:
+    nights = target_nights(shelters)
+    half = len(nights) // 2
+    return nights[:half], nights[half:]
+
+
+def make_cases(shelters: list[ShelterFacts], seed: int = SEED, nights: list[date] | None = None) -> list[Case]:
     rng = random.Random(seed)
     located = [s for s in shelters if s.lat is not None]
     pickups = [(name, (lat, lng)) for name, lat, lng in LANDMARKS]
@@ -144,7 +151,7 @@ def make_cases(shelters: list[ShelterFacts], seed: int = SEED) -> list[Case]:
     weights = [g[2] for g in GROUPS]
     by_name = {g[0]: g[1] for g in GROUPS}
     cases = []
-    for night in target_nights(shelters):
+    for night in (nights if nights is not None else target_nights(shelters)):
         for place, pt in pickups:
             for g in rng.choices(names, weights, k=GROUPS_PER_PICKUP_NIGHT):
                 cases.append(Case(f"C{len(cases) + 1:04d}", night, pt, place, g, by_name[g]))
@@ -152,6 +159,9 @@ def make_cases(shelters: list[ShelterFacts], seed: int = SEED) -> list[Case]:
 
 
 # ---------- methods ----------
+#
+# Every method sees the same facts, the same suitability filter and the same 12 km candidate set.
+# Policies run the real ``decide()``; baselines only reorder the candidates and never abstain.
 
 @dataclass(frozen=True)
 class Cand:
@@ -160,6 +170,7 @@ class Cand:
     dist_m: float
     had_room: bool | None
     last_night: date | None
+    tier_a_room: bool  # last night's report showed spare beds for the group
 
 
 def candidates(facts: list[ShelterFacts], case: Case) -> list[Cand]:
@@ -174,7 +185,7 @@ def candidates(facts: list[ShelterFacts], case: Case) -> list[Cand]:
         if d > MAX_STRAIGHT_M:
             continue
         ev = evidence(s, latest, case.cutoff, size)
-        out.append(Cand(s, su.verdict, d, ev.had_room, ev.last_night))
+        out.append(Cand(s, su.verdict, d, ev.had_room, ev.last_night, ev.tier is Tier.A and ev.had_room is True))
     return out
 
 
@@ -182,64 +193,34 @@ def candidates(facts: list[ShelterFacts], case: Case) -> list[Cand]:
 class Pick:
     codes: tuple[str, ...]  # contact order, at most TOP
     outcome: str  # "recommend", "confirm_first", "abstain"; baselines always "send"
-    top_verdict: Verdict | None
+    unverified: tuple[str, ...] = ()  # nearer shelters with no report showing spare beds last night
 
 
-def _baseline(cands: list[Cand], key) -> Pick:
-    order = sorted(cands, key=key)[:TOP]
-    return Pick(tuple(c.shelter.code for c in order), "send", order[0].verdict if order else None)
+def _baseline(key):
+    def fn(cands, case, facts):
+        return Pick(tuple(c.shelter.code for c in sorted(cands, key=key)[:TOP]), "send")
+    return fn
 
 
-def nearest(cands, case, facts):
-    return _baseline(cands, lambda c: (c.dist_m, c.shelter.code))
+def policy(tolerance_m: float | None):
+    def fn(cands, case, facts):
+        d = decide(facts, list(case.group), case.pickup, case.cutoff, suit_tolerance_m=tolerance_m)
+        return Pick(tuple(o.shelter.code for o in d.options), d.outcome.value,
+                    tuple(a.shelter.code for a in d.unverified_nearby))
+    return fn
 
 
-def nearest_with_room(cands, case, facts):
-    """Nearest shelter whose last report, of any age, showed room for the group."""
-    return _baseline(cands, lambda c: (c.had_room is not True, c.dist_m, c.shelter.code))
-
-
-def freshest_with_room(cands, case, facts):
-    """Shelters with room on their last report, most recent report first, then nearest."""
-    return _baseline(cands, lambda c: (c.had_room is not True, -(c.last_night.toordinal() if c.last_night else 0),
-                                       c.dist_m, c.shelter.code))
-
-
-def warmhandoff(cands, case, facts):
-    d = decide(facts, list(case.group), case.pickup, case.cutoff)
-    top = d.options[0].suitability.verdict if d.options else None
-    return Pick(tuple(o.shelter.code for o in d.options), d.outcome.value, top)
-
-
-def warmhandoff_margin(cands, case, facts):
-    """Pre-registered candidate change (fixed before any result was seen): among shelters that reported
-    room last night, put those with a margin of at least 2 beds beyond the group first, on the idea that
-    a shelter with 1 spare bed at the end of last night is likely to fill by 23:00."""
-    d = decide(facts, list(case.group), case.pickup, case.cutoff)
-    size = len(case.group)
-
-    def tight(o):
-        e = o.evidence
-        return o.evidence_group == 0 and e.last_count is not None and o.shelter.capacity - e.last_count < size + 2
-
-    opts = sorted(d.options, key=lambda o: (o.evidence_group, tight(o), o.suitability.verdict is not Verdict.YES,
-                                            o.leg.seconds, o.shelter.code))
-    if not opts or opts[0].evidence_group != 0:
-        outcome = Outcome.ABSTAIN
-    elif opts[0].suitability.verdict is Verdict.YES:
-        outcome = Outcome.RECOMMEND
-    else:
-        outcome = Outcome.CONFIRM_FIRST
-    return Pick(tuple(o.shelter.code for o in opts), outcome.value, opts[0].suitability.verdict if opts else None)
-
-
-METHODS = {
-    "Nearest suitable": nearest,
-    "Nearest with room (any age)": nearest_with_room,
-    "Freshest with room": freshest_with_room,
-    "WarmHandoff (current)": warmhandoff,
-    "WarmHandoff + margin (candidate)": warmhandoff_margin,
+BASELINES = {
+    "Nearest suitable": _baseline(lambda c: (c.dist_m, c.shelter.code)),
+    "Nearest with spare beds (any age)": _baseline(lambda c: (c.had_room is not True, c.dist_m, c.shelter.code)),
+    "Freshest with spare beds": _baseline(lambda c: (c.had_room is not True,
+                                                     -(c.last_night.toordinal() if c.last_night else 0),
+                                                     c.dist_m, c.shelter.code)),
 }
+CURRENT = "Current ranking"
+THRESHOLDS_KM = (0.5, 1.0, 2.0)
+POLICIES = {CURRENT: policy(None), **{f"Hybrid {t:g} km": policy(t * 1000) for t in THRESHOLDS_KM}}
+METHODS = {**BASELINES, **POLICIES}
 
 
 # ---------- replay ----------
@@ -249,35 +230,138 @@ class Row:
     case: Case
     method: str
     pick: Pick
-    top_truth: str | None  # None when there was no candidate at all
+    top_truth: str | None  # that night's report for the first contact: spare / full / silent
+    top_verdict: Verdict | None
+    top_evidence: bool | None  # last night's report showed spare beds for the group
     top_km: float | None
-    nearest_truth: str | None
     added_km: float | None
-    first_room: int | None  # 1-based position of the first truly-roomy shelter in the contact order
-    cand_truth: Counter
-    any_room: bool
+    first_spare: int | None  # 1-based position of the first contact whose report showed spare beds
+    nearest_truth: str | None
+    unverified_truths: tuple[str, ...]
 
 
-def replay(shelters: list[ShelterFacts], cases: list[Case]) -> list[Row]:
+def replay(shelters: list[ShelterFacts], cases: list[Case], methods: dict | None = None) -> list[Row]:
+    methods = methods or METHODS
     rows = []
     by_code = {s.code: s for s in shelters}
     for case in cases:
         facts = known_at(shelters, case.cutoff)
         cands = candidates(facts, case)
+        info = {c.shelter.code: c for c in cands}
         size = len(case.group)
-        dist = {c.shelter.code: c.dist_m for c in cands}
-        cand_truth = Counter(truth(by_code[c.shelter.code], case.night, size) for c in cands)
         near = min(cands, key=lambda c: (c.dist_m, c.shelter.code), default=None)
         near_truth = truth(by_code[near.shelter.code], case.night, size) if near else None
-        for name, fn in METHODS.items():
+        for name, fn in methods.items():
             pick = fn(cands, case, facts)
             truths = [truth(by_code[c], case.night, size) for c in pick.codes]
-            top_km = dist[pick.codes[0]] / 1000 if pick.codes else None
-            rows.append(Row(case, name, pick, truths[0] if truths else None, top_km, near_truth,
-                            None if top_km is None else top_km - near.dist_m / 1000,
-                            next((i + 1 for i, t in enumerate(truths) if t == "room"), None),
-                            cand_truth, cand_truth["room"] > 0))
+            top = info[pick.codes[0]] if pick.codes else None
+            rows.append(Row(
+                case, name, pick, truths[0] if truths else None,
+                top.verdict if top else None, top.tier_a_room if top else None,
+                top.dist_m / 1000 if top else None,
+                (top.dist_m - near.dist_m) / 1000 if top else None,
+                next((i + 1 for i, t in enumerate(truths) if t == "room"), None), near_truth,
+                tuple(truth(by_code[c], case.night, size) for c in pick.unverified)))
     return rows
+
+
+# ---------- metrics and the pre-registered rules ----------
+
+@dataclass(frozen=True)
+class Metrics:
+    n: int
+    abstain: float
+    evidence: float  # first contact's report for last night showed spare beds
+    spare: float  # first contact's report for that night showed spare beds (not acceptance)
+    full: float
+    silent: float
+    unknown_suit: float  # first contact's label doesn't say whether it suits everyone
+    within5: float
+    med_km: float
+    med_added: float
+    p90_added: float
+    unverified_shown: float  # mean nearer unverified alternatives listed
+    unverified_spare: float  # share of those whose report for that night showed spare beds
+
+
+def _q(xs, q):
+    xs = sorted(xs)
+    return xs[min(len(xs) - 1, int(q * len(xs)))] if xs else float("nan")
+
+
+def metrics(rows: list[Row]) -> Metrics:
+    rs = [r for r in rows if r.top_truth is not None]
+    n = len(rs)
+    if n == 0:
+        nan = float("nan")
+        return Metrics(0, *([nan] * 12))
+    c = Counter(r.top_truth for r in rs)
+    unv = [t for r in rs for t in r.unverified_truths]
+    return Metrics(
+        n, sum(r.pick.outcome == "abstain" for r in rs) / n, sum(bool(r.top_evidence) for r in rs) / n,
+        c["room"] / n, c["full"] / n, c["silent"] / n,
+        sum(r.top_verdict is Verdict.UNKNOWN for r in rs) / n,
+        sum(r.first_spare is not None for r in rs) / n,
+        statistics.median(r.top_km for r in rs), statistics.median(r.added_km for r in rs), _q([r.added_km for r in rs], 0.9),
+        len(unv) / n, (sum(t == "room" for t in unv) / len(unv)) if unv else float("nan"))
+
+
+def violations(rows: list[Row]) -> int:
+    """First contact ruled out by its label, or an unknown-suitability shelter recommended outright."""
+    return sum(r.top_verdict is Verdict.NO or (r.top_verdict is Verdict.UNKNOWN and r.pick.outcome == "recommend")
+               for r in rows)
+
+
+PP = 0.005  # half a percentage point
+
+
+def select_threshold(dev: list[Row]) -> tuple[str | None, list[str]]:
+    """Selection rule, fixed before any hybrid result was seen. A threshold is eligible if, on dev cases, its
+    full rate is at most current + 0.5 pp and it has no suitability violations. Among eligible thresholds, take
+    the highest spare-beds rate; within 0.5 pp of that, prefer the lowest unknown-suitability share, then the
+    lowest median added distance."""
+    cur = metrics([r for r in dev if r.method == CURRENT])
+    log, eligible = [], []
+    for name in POLICIES:
+        if name == CURRENT:
+            continue
+        rs = [r for r in dev if r.method == name]
+        m = metrics(rs)
+        ok = m.full <= cur.full + PP and violations(rs) == 0
+        log.append(f"{name}: full {m.full:.1%} vs current {cur.full:.1%}, violations {violations(rs)} -> {'eligible' if ok else 'not eligible'}")
+        if ok:
+            eligible.append((name, m))
+    if not eligible:
+        return None, log
+    best = max(m.spare for _, m in eligible)
+    close = [(n, m) for n, m in eligible if m.spare >= best - PP]
+    choice = min(close, key=lambda x: (x[1].unknown_suit, x[1].med_added))[0]
+    log.append(f"best spare-beds rate {best:.1%}; within 0.5 pp: {', '.join(n for n, _ in close)}; chosen: {choice}")
+    return choice, log
+
+
+def adopt(test: list[Row], chosen: str) -> tuple[bool, list[str]]:
+    """Adoption rule, fixed before the test cases were generated. On untouched test cases, compared with the
+    current ranking: spare-beds rate not lower by more than 0.5 pp, full and no-report rates not higher by more
+    than 0.5 pp, abstention not higher by more than 0.5 pp, median added distance at least 0.5 km lower, no
+    suitability violations, and identical picks for every group with specific requirements."""
+    cur = metrics([r for r in test if r.method == CURRENT])
+    hyb_rows = [r for r in test if r.method == chosen]
+    hyb = metrics(hyb_rows)
+    cur_specific = {r.case.id: r.pick for r in test if r.method == CURRENT and not is_general(r.case.group)}
+    hyb_specific = {r.case.id: r.pick for r in hyb_rows if not is_general(r.case.group)}
+    checks = [
+        ("spare-beds rate not lower by > 0.5 pp", hyb.spare >= cur.spare - PP, f"{hyb.spare:.1%} vs {cur.spare:.1%}"),
+        ("full rate not higher by > 0.5 pp", hyb.full <= cur.full + PP, f"{hyb.full:.1%} vs {cur.full:.1%}"),
+        ("no-report rate not higher by > 0.5 pp", hyb.silent <= cur.silent + PP, f"{hyb.silent:.1%} vs {cur.silent:.1%}"),
+        ("abstention not higher by > 0.5 pp", hyb.abstain <= cur.abstain + PP, f"{hyb.abstain:.1%} vs {cur.abstain:.1%}"),
+        ("median added distance ≥ 0.5 km lower", hyb.med_added <= cur.med_added - 0.5,
+         f"{hyb.med_added:.2f} km vs {cur.med_added:.2f} km"),
+        ("no suitability violations", violations(hyb_rows) == 0, f"{violations(hyb_rows)}"),
+        ("specific-requirement groups unchanged", hyb_specific == cur_specific,
+         f"{sum(hyb_specific[k] != cur_specific[k] for k in cur_specific)} of {len(cur_specific)} differ"),
+    ]
+    return all(ok for _, ok, _ in checks), [f"{'PASS' if ok else 'FAIL'}: {name} ({detail})" for name, ok, detail in checks]
 
 
 # ---------- report ----------
@@ -286,109 +370,117 @@ def pct(n: int, d: int) -> str:
     return "–" if d == 0 else f"{100 * n / d:.1f}%"
 
 
-def med(xs) -> str:
-    xs = [x for x in xs if x is not None]
-    return "–" if not xs else f"{statistics.median(xs):.2f}"
+def f1(x: float) -> str:
+    return "–" if x != x else f"{100 * x:.1f}%"
 
 
-def p90(xs) -> str:
-    xs = sorted(x for x in xs if x is not None)
-    return "–" if not xs else f"{xs[min(len(xs) - 1, int(0.9 * len(xs)))]:.2f}"
+def km(x: float) -> str:
+    return "–" if x != x else f"{x:.2f}"
 
 
-def table(rows: list[Row], label: str) -> list[str]:
-    out = [f"| Method ({label}) | First contact had room | …was full | …did not report | Room within first {TOP} contacts | Median km | Median added km vs nearest | P90 added km |",
-           "|---|---|---|---|---|---|---|---|"]
-    for name in METHODS:
-        rs = [r for r in rows if r.method == name and r.top_truth is not None]
-        n = len(rs)
-        c = Counter(r.top_truth for r in rs)
-        out.append(f"| {name} | {pct(c['room'], n)} | {pct(c['full'], n)} | {pct(c['silent'], n)} | "
-                   f"{pct(sum(r.first_room is not None for r in rs), n)} | {med(r.top_km for r in rs)} | "
-                   f"{med(r.added_km for r in rs)} | {p90(r.added_km for r in rs)} |")
+HEAD = ("| {label} | n | Abstain | Last night's report showed spare beds | That night's report: spare beds | …full | …no report "
+        "| Suitability unknown (call first) | Spare beds within first 5 | Median km | Median added km | P90 added km "
+        "| Nearer unverified listed (mean) | …of which that night's report showed spare beds |")
+
+
+def mtable(groups: list[tuple[str, list[Row]]], label: str) -> list[str]:
+    out = [HEAD.format(label=label), "|---" * 14 + "|"]
+    for name, rs in groups:
+        m = metrics(rs)
+        out.append(f"| {name} | {m.n} | {f1(m.abstain)} | {f1(m.evidence)} | {f1(m.spare)} | {f1(m.full)} | {f1(m.silent)} "
+                   f"| {f1(m.unknown_suit)} | {f1(m.within5)} | {km(m.med_km)} | {km(m.med_added)} | {km(m.p90_added)} "
+                   f"| {m.unverified_shown:.2f} | {f1(m.unverified_spare)} |")
     return out
 
 
-def report(rows: list[Row], cases: list[Case], snapshot_ids: list[str]) -> str:
-    nights = sorted({c.night for c in cases})
-    wh = [r for r in rows if r.method == "WarmHandoff (current)"]
-    with_cands = [r for r in wh if r.top_truth is not None]
-    base = Counter()
-    for r in with_cands:
-        base.update(r.cand_truth)
-    nb = sum(base.values())
+def by_group(rows: list[Row], methods: list[str]) -> list[str]:
+    out = []
+    for gname, _, _ in GROUPS:
+        out += [f"#### {gname}", "", *mtable([(m, [r for r in rows if r.method == m and r.case.group_name == gname])
+                                               for m in methods], "Policy"), ""]
+    return out
+
+
+def report(dev: list[Row], test: list[Row], dev_cases: list[Case], test_cases: list[Case], snapshot_ids: list[str],
+           chosen: str | None, sel_log: list[str], adopted: bool | None, adopt_log: list[str]) -> str:
+    dn, tn = sorted({c.night for c in dev_cases}), sorted({c.night for c in test_cases})
+    general = lambda rs: [r for r in rs if is_general(r.case.group)]  # noqa: E731
+    specific = lambda rs: [r for r in rs if not is_general(r.case.group)]  # noqa: E731
+    pol = list(POLICIES)
     L = [
         "# Results: historical replay",
         "",
-        f"Generated by `backend/eval/replay.py run` (seed {SEED}) from snapshots {', '.join(f'`{i}`' for i in snapshot_ids)}.",
-        f"Decision time 23:00 IST on each target night ({nights[0]} to {nights[-1]}, {len(nights)} nights);",
-        "only report cells filed at or before that time are visible. Truth is the same night's count, filed the next day.",
+        f"Generated by `backend/eval/replay.py run` from snapshots {', '.join(f'`{i}`' for i in snapshot_ids)}.",
+        "Each decision is made at 23:00 IST using only report cells filed by then; it is scored against the same night's "
+        "report, filed the next day.",
         "",
-        f"**{len(cases)} cases** = {len(nights)} nights × {len(LANDMARKS) + RANDOM_PICKUPS} pickup points "
-        f"({len(LANDMARKS)} landmarks + {RANDOM_PICKUPS} seeded points 0.5–4 km from a shelter) × {GROUPS_PER_PICKUP_NIGHT} fictional groups each.",
-        f"{len(with_cands)} cases had at least one suitable, located shelter within 12 km.",
+        "**A report showing spare beds is not acceptance.** It is the shelter's own end-of-night count, which says only that "
+        "beds were unused that night. It does not show that the shelter would have taken this group, at 23:00, on that call. "
+        "Every figure below is about reports, never about admissions.",
         "",
-        "## How to read this",
+        "## Design",
         "",
-        "- **Room / full / did not report** describe the first shelter each method would contact, judged by that night's own report. "
-        "\"Did not report\" is never counted as room or as full.",
-        f"- **Room within first {TOP} contacts**: one of the first {TOP} shelters in the method's order truly had room.",
-        "- **Added km**: straight-line distance of the first contact minus that of the nearest suitable shelter.",
-        "- Every method uses the same facts, the same suitability filter and the same 12 km candidate set; only the order differs.",
-        "- WarmHandoff abstains when nothing reported room last night (see below); its first contact is still scored so the rows compare like with like.",
+        f"- **Dev cases**: nights {dn[0]} to {dn[-1]}, seed {SEED}, {len(dev_cases)} cases. Used to compare thresholds.",
+        f"- **Test cases**: nights {tn[0]} to {tn[-1]}, seed {TEST_SEED} (new pickups and groups), {len(test_cases)} cases. "
+        "Used once, for the selected threshold only.",
+        f"- Each case: one of {len(LANDMARKS) + RANDOM_PICKUPS} pickup points ({len(LANDMARKS)} landmarks + {RANDOM_PICKUPS} seeded "
+        f"points 0.5–4 km from a shelter) and one of {len(GROUPS)} fictional groups.",
+        "- **Policies**: *Current ranking*: evidence group, then a label that says the shelter suits the group, then travel time. "
+        "*Hybrid t km*: for general referrals (adult men only, no wheelchair or de-addiction need), evidence group then "
+        "travel time; a shelter whose label suits the group goes first only if it is at most t km further than the nearest "
+        "shelter in the best evidence group. Every other group keeps the current ranking. All policies list nearer "
+        "shelters with no report showing spare beds last night separately, as unverified alternatives.",
+        "- Straight-line distances for every method; no paid routing in the replay.",
+        "- Disclosure: before this design was fixed, an exploratory ablation of related (not group-aware) variants looked "
+        "at nights 14–16 with the dev seed. The test cases here use a different seed, so their pickups and groups are new; "
+        "the nights' reports are the same data.",
         "",
-        f"**Base rate**: across all candidate shelters in these cases, {pct(base['room'], nb)} truly had room, "
-        f"{pct(base['full'], nb)} were full and {pct(base['silent'], nb)} did not report. "
-        "A method that picked at random would land near these numbers.",
+        "### Pre-registered rules",
         "",
-        "## All cases",
+        f"- Selection (dev): {select_threshold.__doc__.split('. ', 1)[1].strip()}",
+        f"- Adoption (test): {adopt.__doc__.split('. ', 1)[1].strip()}",
         "",
-        *table(rows, "all cases"),
+        "## 1. Threshold comparison on dev cases",
         "",
-        "## Hard cases: the nearest suitable shelter was full or did not report that night",
+        *mtable([(m, [r for r in dev if r.method == m]) for m in METHODS], "All dev cases"),
+        "",
+        "### General referrals (dev)",
+        "",
+        *mtable([(m, general([r for r in dev if r.method == m])) for m in pol], "General"),
+        "",
+        "### Groups with specific requirements (dev)",
+        "",
+        *mtable([(m, specific([r for r in dev if r.method == m])) for m in pol], "Specific"),
+        "",
+        "### Selection",
+        "",
+        *[f"- {x}" for x in sel_log],
         "",
     ]
-    hard_ids = {r.case.id for r in wh if r.nearest_truth in ("full", "silent")}
-    L += [f"{len(hard_ids)} of {len(with_cands)} cases ({pct(len(hard_ids), len(with_cands))}).", ""]
-    L += table([r for r in rows if r.case.id in hard_ids], "hard cases")
-    L += ["", "## By group size", ""]
-    for label, test in (("1 person", lambda c: len(c.group) == 1), ("2 or more", lambda c: len(c.group) > 1)):
-        L += [f"### {label}", "", *table([r for r in rows if test(r.case)], label), ""]
-    L += ["## WarmHandoff outcomes", "",
-          "| Method | Recommend | Confirm suitability first | Abstain | Abstained, yet some candidate truly had room |",
-          "|---|---|---|---|---|"]
-    for name in ("WarmHandoff (current)", "WarmHandoff + margin (candidate)"):
-        rs = [r for r in rows if r.method == name and r.top_truth is not None]
-        c = Counter(r.pick.outcome for r in rs)
-        ab = [r for r in rs if r.pick.outcome == "abstain"]
-        L.append(f"| {name} | {pct(c['recommend'], len(rs))} | {pct(c['confirm_first'], len(rs))} | {pct(c['abstain'], len(rs))} | "
-                 f"{pct(sum(r.any_room for r in ab), len(ab))} of abstentions |")
-    sent = [r for r in wh if r.pick.outcome in ("recommend", "confirm_first")]
-    sc = Counter(r.top_truth for r in sent)
-    L += ["", f"When WarmHandoff did not abstain ({len(sent)} cases), its first shelter truly had room in {pct(sc['room'], len(sent))}, "
-          f"was full in {pct(sc['full'], len(sent))} and did not report in {pct(sc['silent'], len(sent))}.", ""]
-    L += ["## Per night (WarmHandoff current vs nearest suitable)", "",
-          "| Night | Cases | WarmHandoff: room / full / silent | Nearest: room / full / silent |", "|---|---|---|---|"]
-    for night in nights:
-        parts = []
-        for name in ("WarmHandoff (current)", "Nearest suitable"):
-            rs = [r for r in rows if r.method == name and r.case.night == night and r.top_truth is not None]
-            c = Counter(r.top_truth for r in rs)
-            parts.append(f"{pct(c['room'], len(rs))} / {pct(c['full'], len(rs))} / {pct(c['silent'], len(rs))}")
-        n = len([r for r in wh if r.case.night == night and r.top_truth is not None])
-        L.append(f"| {night} | {n} | {parts[0]} | {parts[1]} |")
-    viol = [r for r in rows if r.pick.top_verdict is Verdict.NO
-            or (r.method.startswith("WarmHandoff") and r.pick.top_verdict is Verdict.UNKNOWN and r.pick.outcome == "recommend")]
-    L += ["", "## Safety checks", "",
-          f"- Suitability violations (first contact unsuitable, or an unknown-suitability shelter recommended without \"confirm first\"): **{len(viol)}**.",
-          "- Leakage: `backend/tests/test_replay.py` blanks every cell filed after each cut-off and asserts the decision is unchanged.",
+    if chosen is None:
+        L += ["No threshold met the selection rule; the current ranking is retained and the test cases were not used.", ""]
+    else:
+        L += [f"## 2. {chosen} vs current ranking on untouched test cases", "",
+              *mtable([(m, [r for r in test if r.method == m]) for m in (CURRENT, chosen)], "All test cases"), "",
+              *mtable([(m, general([r for r in test if r.method == m])) for m in (CURRENT, chosen)], "General referrals"), "",
+              *mtable([(m, specific([r for r in test if r.method == m])) for m in (CURRENT, chosen)], "Specific requirements"), "",
+              "### Adoption check", "", *[f"- {x}" for x in adopt_log], "",
+              f"**Decision: {'adopt ' + chosen if adopted else 'retain the current ranking'}.**", "",
+              "## 3. Test results by group type", "", *by_group(test, [CURRENT, chosen])]
+    L += ["## 4. Dev results by group type", "", *by_group(dev, pol)]
+    L += ["## Safety checks", "",
+          f"- Suitability violations, all policies, dev + test: **{violations([r for r in dev + test if r.method in POLICIES])}**.",
+          "- Leakage: `backend/tests/test_replay.py` rewrites every cell filed after each cut-off and asserts that no method's "
+          "picks change.",
           "",
           "## Limitations", "",
-          f"- Small sample: {len(nights)} nights from one week of December. Cases share nights, so they are not independent; no significance is claimed.",
-          "- Truth is the end-of-night count. Spare beds at the end of the night mean there was room; a shelter that ended full may still have had room at 23:00. Hits are sound, misses are overstated.",
-          "- Straight-line distances for every method (no paid routing in a bulk replay).",
-          "- Synthetic pickups and fictional groups; the group weights are an assumption, not measured demand.",
-          "- The two fetches of 17 Dec showed no revised cells; 5 late reports appeared, each with its own filing time, so the time cut-off handles them.",
+          f"- Small sample: {len(dn)} dev and {len(tn)} test nights from one week of December. Cases share nights, so they "
+          "are not independent; differences of a point or two are within night-to-night noise and no significance is claimed.",
+          "- Reports, not admissions (see the top). A shelter whose report showed it full may still have had a bed at 23:00, "
+          "and one with spare beds may still have refused.",
+          "- Per-group tables are small (tens of cases each); read them as direction, not precision.",
+          "- Straight-line distances; synthetic pickups and fictional groups with assumed weights.",
+          "- The two fetches of 17 Dec showed no revised cells; 5 late reports appeared with their own filing times.",
           ""]
     return "\n".join(L)
 
@@ -401,7 +493,7 @@ SHEETS = {"A": list(range(0, 15)) + list(range(30, 40)), "B": list(range(15, 30)
 
 def pick_label_cases(cases: list[Case], rows: list[Row], seed: int = SEED) -> list[Case]:
     rng = random.Random(seed + 1)
-    wh = {r.case.id: r for r in rows if r.method == "WarmHandoff (current)" and r.top_truth is not None}
+    wh = {r.case.id: r for r in rows if r.method == CURRENT and r.top_truth is not None}
     pool = [c for c in cases if c.id in wh]
     chosen: list[Case] = []
     for k, n in (("recommend", 14), ("confirm_first", 13), ("abstain", 13)):
@@ -470,7 +562,7 @@ def write_labels(shelters: list[ShelterFacts], cases: list[Case], rows: list[Row
 def score(shelters: list[ShelterFacts], cases: list[Case], rows: list[Row]) -> str:
     by_id = {c.id: c for c in cases}
     by_code = {s.code: s for s in shelters}
-    wh = {r.case.id: r for r in rows if r.method == "WarmHandoff (current)"}
+    wh = {r.case.id: r for r in rows if r.method == CURRENT}
     sheets = {}
     for who in SHEETS:
         p = LABELS / f"sheet_{who}.csv"
@@ -497,9 +589,16 @@ def score(shelters: list[ShelterFacts], cases: list[Case], rows: list[Row]) -> s
                 human[truth(by_code[code], by_id[cid].night, len(by_id[cid].group))] += 1
     hn = sum(human.values())
     L += [f"App decision matches the human decision in {agree}/{total} labels.",
-          f"Human first choices, judged by that night's report: room {pct(human['room'], hn)}, "
+          f"Human first choices, judged by that night's report (not acceptance): spare beds {pct(human['room'], hn)}, "
           f"full {pct(human['full'], hn)}, did not report {pct(human['silent'], hn)} (n={hn})."]
     return "\n".join(L)
+
+
+def label_set(shelters: list[ShelterFacts]) -> tuple[list[Case], list[Row]]:
+    """The labelling sheets were drawn from this exact case list (seed 2026, all target nights) using the
+    current ranking's outcomes; keep it stable so sheet case IDs keep pointing at the same cases."""
+    cases = make_cases(shelters)
+    return cases, replay(shelters, cases, {CURRENT: POLICIES[CURRENT]})
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -507,13 +606,22 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("cmd", choices=["run", "labels", "score"])
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args(argv)
+    sys.stdout.reconfigure(encoding="utf-8")
     shelters, ids = load()
-    cases = make_cases(shelters)
-    rows = replay(shelters, cases)
     if a.cmd == "run":
-        RESULTS.write_text(report(rows, cases, ids), encoding="utf-8")
-        print(f"wrote {RESULTS} ({len(cases)} cases)")
-    elif a.cmd == "labels":
+        dev_n, test_n = split_nights(shelters)
+        dev_cases, test_cases = make_cases(shelters, SEED, dev_n), make_cases(shelters, TEST_SEED, test_n)
+        dev = replay(shelters, dev_cases)
+        chosen, sel_log = select_threshold(dev)
+        test, adopted, adopt_log = [], None, []
+        if chosen is not None:  # the test cases are touched once, for the selected threshold only
+            test = replay(shelters, test_cases, {CURRENT: POLICIES[CURRENT], chosen: POLICIES[chosen]})
+            adopted, adopt_log = adopt(test, chosen)
+        RESULTS.write_text(report(dev, test, dev_cases, test_cases, ids, chosen, sel_log, adopted, adopt_log), encoding="utf-8")
+        print(*sel_log, *adopt_log, f"adopted={adopted}", f"wrote {RESULTS}", sep="\n")
+        return
+    cases, rows = label_set(shelters)
+    if a.cmd == "labels":
         for p in write_labels(shelters, cases, rows, a.force):
             print("wrote", p)
     else:

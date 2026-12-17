@@ -243,3 +243,44 @@ def test_deterministic():
     b = decide(list(reversed(shelters)), [W], PICKUP, T0)
     assert [o.shelter.code for o in a.options] == [o.shelter.code for o in b.options]
     assert StraightLineRouter().legs(PICKUP, [PICKUP])[0].meters == 0
+
+
+# ---------- group-aware hybrid (suit_tolerance_m) ----------
+
+MEN_FAR = shelter("500", "Kali Mandir, Sector - 3 Rohini for Men", 60, [20, 20], lat=28.660)  # ~1.1 km, labelled
+PLAIN_NEAR = shelter("501", "Yamuna Bazar Old Bridge", 60, [20, 20], lat=28.652)  # ~0.2 km, unlabelled
+
+
+def test_original_ranking_prefers_the_labelled_shelter_however_far():
+    d = decide([MEN_FAR, PLAIN_NEAR], [M], PICKUP, T0)
+    assert d.options[0].shelter.code == "500" and d.outcome is Outcome.RECOMMEND
+
+
+def test_hybrid_prefers_labelled_shelter_only_within_tolerance():
+    near = decide([MEN_FAR, PLAIN_NEAR], [M], PICKUP, T0, suit_tolerance_m=500)
+    assert near.options[0].shelter.code == "501" and near.outcome is Outcome.CONFIRM_FIRST
+    wide = decide([MEN_FAR, PLAIN_NEAR], [M], PICKUP, T0, suit_tolerance_m=1000)
+    assert wide.options[0].shelter.code == "500" and wide.outcome is Outcome.RECOMMEND
+
+
+def test_hybrid_leaves_groups_with_specific_requirements_unchanged():
+    women_far = shelter("018", "Community Hall, Regharpura, Karol Bagh (Ladies Shelter)", 110, [20, 13], lat=28.690)
+    groups = ([W], [W, G], [Person(Category.MAN, wheelchair=True)], [Person(Category.MAN, deaddiction=True)], [T], [N], [M, W])
+    for group in groups:
+        base = decide([women_far, PLAIN_NEAR, MEN_FAR], group, PICKUP, T0)
+        assert decide([women_far, PLAIN_NEAR, MEN_FAR], group, PICKUP, T0, suit_tolerance_m=500) == base, group
+
+
+def test_hybrid_never_puts_weaker_evidence_first():
+    silent_men = shelter("502", "Munirka near Masjid Sec.- 4, R. K. Puram (Men)", 60, [None, None], lat=28.6505)
+    d = decide([silent_men, PLAIN_NEAR], [M], PICKUP, T0, suit_tolerance_m=2000)
+    assert d.options[0].shelter.code == "501"
+
+
+def test_nearer_unverified_shelters_are_listed_separately():
+    roomy = [shelter(f"6{i}", "Yamuna Bazar Old Bridge", 60, [20, 20], lat=28.660 + i * 0.002) for i in range(5)]
+    silent = shelter("700", "Yamuna Bazar Old Bridge", 60, [None, None], lat=28.6505)
+    old = shelter("701", "Yamuna Bazar Old Bridge", 60, [20, None], lat=28.651)
+    d = decide(roomy + [silent, old], [M], PICKUP, T0, suit_tolerance_m=1000)
+    assert {o.shelter.code for o in d.options} == {f"6{i}" for i in range(5)}
+    assert [a.shelter.code for a in d.unverified_nearby] == ["700", "701"]

@@ -48,7 +48,8 @@ def test_changing_the_future_never_changes_any_decision():
             pa = fn(rp.candidates(a_facts, case), case, a_facts)
             pb = fn(rp.candidates(b_facts, case), case, b_facts)
             assert pa == pb, (case.id, name)
-        assert rp.warmhandoff(None, case, future) == rp.warmhandoff(None, case, a_facts), case.id
+        for tol in (None, 500, 2000):  # decide()'s own reported_at filter must ignore the un-blanked future
+            assert rp.policy(tol)(None, case, future) == rp.policy(tol)(None, case, a_facts), (case.id, tol)
 
 
 def test_truth_is_three_way_and_silent_is_never_room():
@@ -65,8 +66,25 @@ def test_truth_is_three_way_and_silent_is_never_room():
 
 def test_baselines_share_the_candidate_set_and_never_pick_unsuitable():
     rows = rp.replay(SHELTERS, CASES[:90])
-    for r in rows:
-        assert r.pick.top_verdict is not rp.Verdict.NO
+    assert rp.violations(rows) == 0
     for cid in {r.case.id for r in rows}:
         tops = {r.method: set(r.pick.codes) for r in rows if r.case.id == cid}
         assert all(len(v) <= rp.TOP for v in tops.values())
+
+
+def test_labelling_sheets_still_point_at_the_same_cases():
+    import csv
+    cases, rows = rp.label_set(SHELTERS)
+    chosen = rp.pick_label_cases(cases, rows)
+    for who, idx in rp.SHEETS.items():
+        with (rp.LABELS / f"sheet_{who}.csv").open(encoding="utf-8") as f:
+            assert [r["case_id"] for r in csv.DictReader(f)] == [chosen[i].id for i in idx]
+
+
+def test_dev_and_test_cases_do_not_share_nights_or_pickups():
+    dev_n, test_n = rp.split_nights(SHELTERS)
+    assert not set(dev_n) & set(test_n)
+    dev = rp.make_cases(SHELTERS, rp.SEED, dev_n)
+    test = rp.make_cases(SHELTERS, rp.TEST_SEED, test_n)
+    random_pickups = lambda cs: {c.pickup for c in cs if c.place.startswith("point")}  # noqa: E731
+    assert not random_pickups(dev) & random_pickups(test)

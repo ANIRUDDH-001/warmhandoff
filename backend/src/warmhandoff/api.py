@@ -265,6 +265,9 @@ def decision_json(d: Decision) -> dict:
         "set_aside": [{"code": x.shelter.code, "name": x.shelter.name, "reason": x.reason} for x in d.set_aside[:40]],
         "set_aside_count": len(d.set_aside),
         "no_location_count": len(d.no_location),
+        # Nearer than the first option but with no report showing spare beds last night: call to check, never "available".
+        "unverified_nearby": [{"code": a.shelter.code, "name": a.shelter.name, "suitability": a.suitability.verdict.value,
+                               "evidence": ev(a.evidence), "straight_m": round(a.straight_m)} for a in d.unverified_nearby],
     }
 
 

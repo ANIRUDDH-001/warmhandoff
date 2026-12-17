@@ -20,9 +20,12 @@ Inject snapshots with missing nights, all-missing shelters, very old reports, an
 ## 4. Baseline comparison — historical replay (no leakage)
 - Decision time T = 23:00 on night N. Information set = only observations with `reported_at < T` (in practice nights ≤ N−1). Ground truth = night N's count, filed the next day.
 - Synthetic requests: pickup points sampled near shelters and known hotspots, with need profiles in realistic proportions; fixed seed; published with results.
-- Baseline: nearest eligible shelter by drive time.
-- Metrics (WarmHandoff vs baseline): % referrals to a shelter that was **over capacity** on night N; % to a shelter with **no report** on night N (unverifiable); % abstentions; median added travel time.
-- Data: 7 nights from the 17 Dec page plus nights accumulated by our scheduler (and archived page snapshots if available). Small sample — reported as such.
+- Baselines (as run): nearest suitable; nearest with spare beds (any age); freshest with spare beds. All by **straight line**, not drive time: no paid routing in a bulk replay.
+- Metrics per policy and per group type: abstention; first contact's report for the previous night showed spare beds; that night's report showed spare beds / full / no report; suitability unknown (call first); spare beds within the first 5 contacts; median and P90 added km vs the nearest suitable shelter; nearer unverified alternatives listed.
+- **Reports are not admissions.** A report showing spare beds says beds were unused at the end of that night, not that the shelter would have accepted this group at 23:00.
+- **Dev/test split (17 Dec):** nights 11–13 with seed 2026 are dev; nights 14–16 with seed 2027 (new pickups and groups) are test. Thresholds of 0.5, 1 and 2 km for the group-aware hybrid were compared on dev only; the selected one was run once on test. The selection and adoption rules are written in `backend/eval/replay.py` (`select_threshold`, `adopt`) and repeated in `docs/RESULTS.md`.
+- Data: two fetches of the 17 Dec page, frozen in `backend/eval/data/` (7 nights). Small sample, reported as such.
+- Results: `docs/RESULTS.md`, regenerated with `uv run python eval/replay.py run` from `backend/`.
 
 ## 5. Concurrent claims
 Parallel test: 50 concurrent hold requests on a shelter with capacity for 3 → exactly 3 succeed; idempotent replays return the same result; expired holds are not counted (explicit `expires_at` check).

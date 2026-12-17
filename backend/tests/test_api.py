@@ -121,6 +121,10 @@ def test_options_shape_and_privacy(env):
     assert 1 <= len(d["options"]) <= 5
     assert any("step-free" in n for n in d["notes"])
     assert all(isinstance(o["approx_location"], bool) for o in d["options"])
+    shown = {o["code"] for o in d["options"]}
+    for u in d["unverified_nearby"]:  # listed apart from the options, and never a shelter that reported room last night
+        assert u["code"] not in shown
+        assert not (u["evidence"]["tier"] == "A" and u["evidence"]["had_room"] is True)
 
 
 @pytest.mark.parametrize("bad", [

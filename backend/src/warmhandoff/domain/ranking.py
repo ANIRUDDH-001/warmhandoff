@@ -24,7 +24,7 @@ from datetime import date, datetime, timedelta, timezone
 from enum import Enum
 from typing import Protocol, Sequence
 
-from .suitability import Person, Suitability, Verdict, assess
+from .suitability import Category, Person, Suitability, Verdict, assess
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -151,6 +151,15 @@ class SetAside:
 
 
 @dataclass(frozen=True)
+class Alternative:
+    """A suitable shelter nearer than the first option, but with no report showing room last night."""
+    shelter: ShelterFacts
+    suitability: Suitability
+    evidence: Evidence
+    straight_m: float
+
+
+@dataclass(frozen=True)
 class Decision:
     outcome: Outcome
     options: tuple[Option, ...]
@@ -160,11 +169,19 @@ class Decision:
     decision_time: datetime
     routing: str  # "road", "estimate" or "mixed"
     notes: tuple[str, ...] = field(default_factory=tuple)
+    unverified_nearby: tuple[Alternative, ...] = field(default_factory=tuple)
 
 
 SHORTLIST = 8
 MAX_STRAIGHT_M = 12_000
 SHOW = 5
+UNVERIFIED_SHOWN = 3
+
+
+def is_general(group: Sequence[Person]) -> bool:
+    """A general referral: adult men only, no wheelchair or de-addiction need. Every other group has a
+    specific requirement and keeps the strong preference for shelters whose label says they suit it."""
+    return bool(group) and all(p.category is Category.MAN and not p.wheelchair and not p.deaddiction for p in group)
 
 
 def decide(
@@ -173,7 +190,12 @@ def decide(
     pickup: tuple[float, float],
     decision_time: datetime,
     router: Router | None = None,
+    suit_tolerance_m: float | None = None,
 ) -> Decision:
+    """``suit_tolerance_m`` switches on the group-aware hybrid for general referrals (see ``is_general``):
+    rank by evidence then travel time, and put a shelter whose label explicitly suits the group first only
+    if it is at most this many metres (straight line) further than the nearest shelter in the best evidence
+    group. ``None`` keeps the original ranking for every group."""
     if decision_time.tzinfo is None:
         raise ValueError("decision_time must be timezone-aware")
     router = router or StraightLineRouter()
@@ -202,8 +224,19 @@ def decide(
     # already, so order by them first and only then by straight-line distance:
     # eight full tents next door must not crowd out a shelter with room 3 km away.
     with_ev = [(s, su, d, evidence(s, fresh_night, decision_time, group_size)) for s, su, d in candidates]
-    with_ev.sort(key=lambda c: (_group(c[3]), 0 if c[1].verdict is Verdict.YES else 1, c[2], c[0].code))
-    short = with_ev[:SHORTLIST]
+    hybrid = suit_tolerance_m is not None and is_general(group)
+    if hybrid:
+        with_ev.sort(key=lambda c: (_group(c[3]), c[2], c[0].code))
+        short = with_ev[:SHORTLIST]
+        if short:  # make sure a labelled shelter within the tolerance is routed even if 8 nearer ones exist
+            g0, ref = _group(short[0][3]), short[0][2]
+            extra = next((c for c in with_ev[SHORTLIST:] if _group(c[3]) == g0 and c[1].verdict is Verdict.YES
+                          and c[2] <= ref + suit_tolerance_m), None)
+            if extra:
+                short.append(extra)
+    else:
+        with_ev.sort(key=lambda c: (_group(c[3]), 0 if c[1].verdict is Verdict.YES else 1, c[2], c[0].code))
+        short = with_ev[:SHORTLIST]
 
     legs: list[Leg | None] = []
     if short:
@@ -217,8 +250,19 @@ def decide(
         leg = leg or fallback.legs(pickup, [(s.lat, s.lng)])[0]
         options.append(Option(0, s, su, ev, d, leg))
 
-    options.sort(key=lambda o: (o.evidence_group, 0 if o.suitability.verdict is Verdict.YES else 1,
-                                o.leg.seconds, o.shelter.code))
+    if hybrid:
+        options.sort(key=lambda o: (o.evidence_group, o.leg.seconds, o.shelter.code))
+        if options:
+            top_group = options[0].evidence_group
+            ref = min(o.straight_m for o in options if o.evidence_group == top_group)
+            labelled = [o for o in options if o.evidence_group == top_group and o.suitability.verdict is Verdict.YES
+                        and o.straight_m <= ref + suit_tolerance_m]
+            if labelled and options[0].suitability.verdict is not Verdict.YES:
+                first = labelled[0]  # already in travel-time order
+                options = [first] + [o for o in options if o is not first]
+    else:
+        options.sort(key=lambda o: (o.evidence_group, 0 if o.suitability.verdict is Verdict.YES else 1,
+                                    o.leg.seconds, o.shelter.code))
     options = [Option(i + 1, o.shelter, o.suitability, o.evidence, o.straight_m, o.leg)
                for i, o in enumerate(options[:SHOW])]
 
@@ -237,5 +281,10 @@ def decide(
         notes.append("Someone is unwell. Tell the shelter when you call; for an emergency call 112.")
     if any(p.deaddiction for p in group):
         notes.append("De-addiction support requested. Ask the shelter what support is available.")
+    shown = {o.shelter.code for o in options}
+    first_m = options[0].straight_m if options else float("inf")
+    unverified = sorted((c for c in with_ev if _group(c[3]) in (1, 3) and c[2] < first_m and c[0].code not in shown),
+                        key=lambda c: (c[2], c[0].code))[:UNVERIFIED_SHOWN]
     return Decision(outcome, tuple(options), tuple(set_aside), tuple(no_location), latest,
-                    decision_time, routing, tuple(notes))
+                    decision_time, routing, tuple(notes),
+                    tuple(Alternative(s, su, ev, d) for s, su, d, ev in unverified))

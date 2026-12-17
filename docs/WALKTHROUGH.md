@@ -45,7 +45,9 @@ The app reports occupancy **only among shelters that reported** (e.g. 38% = 5,83
    - Nearest suitable shelters by straight line: up to 8, within 12 km.
    - One Amazon Location route-matrix call then gives road travel times for the shortlist only, which keeps costs down.
    - If routing fails, the app falls back to a labelled straight-line estimate.
-4. **Rank.** Evidence group comes first: A with room, then B with room, then reported but full, then silent. Travel time comes second. The top 5 are shown; the rest are listed as "set aside", each with its reason.
+4. **Rank.** Evidence group comes first: A with room, then B with room, then reported but full, then silent. Within a group, a shelter whose label says it suits everyone comes before one whose suitability is unknown; travel time comes last. The top 5 are shown; the rest are listed as "set aside", each with its reason.
+   - Suitable shelters *nearer* than the first option that have no report showing spare beds last night are returned separately as `unverified_nearby` (up to 3): worth a call, never "available" (D-41).
+   - A group-aware alternative ranking (`suit_tolerance_m`) exists but is off: it failed the replay's adoption rule (D-40, `docs/RESULTS.md`).
 5. **Outcome** (D-25):
    - **Recommend**: #1 is tier A with room and suits everyone.
    - **Confirm first**: #1 is tier A with room, but someone's suitability is unknown. Shown in amber.
@@ -133,5 +135,10 @@ Spending controls: the free plan with credits, an AWS Budgets alert, throttling,
   - The referral state machine, including concurrency and expiry.
   - API shape and privacy.
 - `frontend/src/format.test.ts`: formatting helpers.
+- **Historical replay** (`backend/eval/replay.py`, results in `docs/RESULTS.md`):
+  - Replays 6 past nights at 23:00 IST using only report cells filed by then. `tests/test_replay.py` rewrites every later cell and checks that no pick changes, so the future cannot leak in.
+  - Each pick is scored by that night's own report: spare beds, full, or no report. A report is not an admission, so "spare beds" never means "would have been accepted".
+  - Compares the ranking with three simple baselines, and a candidate change on separate dev and test nights, using rules fixed in code before the test run.
+  - `eval/labelling/`: two blind booklets (A for Aniruddh, B for Prachi; 25 cases each, 10 shared). `replay.py score` compares the human choices with the app's.
 - CI (`.github/workflows/ci.yml`): gitleaks, backend tests, frontend type-check, tests and build. The pre-commit hook runs gitleaks and the tests before every commit.
 - Live checks against the deployed stack: `scripts/race_test.py` (concurrency) and the Playwright scripts in `scripts/e2e/` (referral flow on desktop and mobile, error and offline states, map fallback with the Referer stripped). Results are in `docs/AWS_CHECKLIST.md`.
