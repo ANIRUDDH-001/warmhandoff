@@ -149,7 +149,7 @@ function Verdict({ d }: { d: Decision }) {
         <Icon name="info" color="var(--unk)" size={18} />
         <div>
           <b>We can't recommend a shelter for this group.</b> No suitable shelter near the pickup point reported room for them on the latest night.
-          These shelters are worth a phone call, but the data can't say whether they have space.
+          {d.options.length > 0 ? "These shelters are worth a phone call, but the data can't say whether they have space." : "Call DUSIB's control room for help finding a place."}
         </div>
       </div>
     );

@@ -21,7 +21,7 @@ Four separate times are kept and shown:
 | `page_generated_at` | When DUSIB built the page; it equals request time, so we never treat it as freshness (D-24) |
 | `fetched_at` | When we fetched it |
 
-**Coordinates.** Taken from DUSIB detail pages, with swapped lat/lng fixed. Shelters with no coordinates were geocoded once with Amazon Location (`IntendedUse=Storage`, score ≥ 0.6, inside Delhi) and are labelled "location approximate" everywhere they appear. The 49 shelters still without a location are counted but never ranked by distance (D-23).
+**Coordinates.** Taken from DUSIB detail pages, with swapped lat/lng fixed. Shelters with no coordinates were geocoded once with Amazon Location (`IntendedUse=Storage`, score ≥ 0.6, inside Delhi) and are labelled "location approximate" on option cards, referral pages and the shelter panel (not on map markers). The 49 shelters still without a location are counted but never ranked by distance (D-23).
 
 ## 2. The city view (`GET /city`)
 
