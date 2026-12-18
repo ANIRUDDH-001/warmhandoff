@@ -133,10 +133,10 @@ def _gender(p: RefPerson, lab: RefLabels, group: tuple[RefPerson, ...], men_defa
 def _needs(p: RefPerson, lab: RefLabels, name: str = "") -> frozenset[str]:
     out = {YES}
     if p.wheelchair:
-        # D-44: neither a floor nor a disability label states step-free access, so it is never "yes".
+        # D-45: neither a floor nor a disability label states step-free access, so it is never "yes".
         out = {UNKNOWN}
     if p.deaddiction:
-        # D-43 (spec 5.2): support counts only when the label offers it for the whole building. A building whose
+        # D-44 (spec 5.2): support counts only when the label offers it for the whole building. A building whose
         # floors serve different groups ("(GF)-..., (FF & SF)-Children Drug Rehabilitation") does not settle it.
         mixed = bool(re.search(r"\(\s*g\.?\s*f\.?\s*\)\s*-", name, flags=re.I))
         out = {_worst(a, b) for a in out for b in ({YES} if lab.deaddiction and not mixed else {UNKNOWN})}

@@ -95,7 +95,7 @@ def test_mixed_floor_shelter_is_unknown():
     name = "Delhi Gate (GF)-Handicapped, (FF & SF)-Children Drug Rehabilitation Centre"
     s = assess(name, [Person(Category.MAN, wheelchair=True)])
     assert s.verdict is Verdict.UNKNOWN
-    # D-44: a "Handicapped" label is not evidence of step-free access, an accessible toilet or a usable bed.
+    # D-45: a "Handicapped" label is not evidence of step-free access, an accessible toilet or a usable bed.
     wc = next(c for c in s.checks if c.subject == "Wheelchair access")
     assert wc.verdict is Verdict.UNKNOWN and "labelled for disabled people" in wc.reason
     # Children's drug rehabilitation on other floors is not de-addiction support for an adult.
@@ -107,7 +107,7 @@ def test_mixed_floor_shelter_is_unknown():
     "Bangla Sahib for Male", "Jama Masjid (ii) Male", "Kali Mandir, Sector - 3 Rohini for Men",
     "Anand Vihar -1 (Male)", "Munirka near Masjid Sec.- 4, R. K. Puram (Men)"])
 def test_f4_gender_label_does_not_prove_deaddiction_support(name):
-    """F4 (D-43): a men's label alone used to make 'man + wants de-addiction support' a full match."""
+    """F4 (D-44): a men's label alone used to make 'man + wants de-addiction support' a full match."""
     s = assess(name, [Person(Category.MAN, deaddiction=True)])
     assert s.verdict is Verdict.UNKNOWN
     assert {c.subject: c.verdict for c in s.checks} == {"Men": Verdict.YES, "De-addiction support": Verdict.UNKNOWN}

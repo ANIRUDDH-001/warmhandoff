@@ -26,7 +26,7 @@ def test_reference_stays_inside_the_golden_answer(row):
     assert got and got <= row.acceptable, (sorted(got), row.why)
 
 
-# F4 is fixed (D-43): no divergence is pinned any more. Production may only agree with the golden answer or be
+# F4 is fixed (D-44): no divergence is pinned any more. Production may only agree with the golden answer or be
 # more conservative (unknown where the label settles it: F1, F5, kept by D-15). Anything else fails.
 @pytest.mark.parametrize("row", ROWS, ids=lambda r: f"{r.group}@{r.name[:30]}")
 def test_production_divergences_are_only_conservative(row):

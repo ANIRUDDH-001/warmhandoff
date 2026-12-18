@@ -26,6 +26,23 @@ OPTS = [opt("018"), opt("098"), opt("245")]
 H = request_hash({"decision_id": "dec_x", "choice": 0})
 
 
+class Atomic:
+    """moto is not thread-safe; DynamoDB executes each call (incl. a whole transaction) atomically. Serialising calls
+    models that faithfully while threads still interleave *between* calls, which is where the races live."""
+
+    def __init__(self, client):
+        self._c, self._lock = client, threading.Lock()
+        self.exceptions = client.exceptions
+
+    def __getattr__(self, name):
+        fn = getattr(self._c, name)
+
+        def call(*a, **k):
+            with self._lock:
+                return fn(*a, **k)
+        return call
+
+
 @pytest.fixture
 def store():
     with mock_aws():
@@ -35,7 +52,7 @@ def store():
             AttributeDefinitions=[{"AttributeName": "pk", "AttributeType": "S"}, {"AttributeName": "sk", "AttributeType": "S"}],
             KeySchema=[{"AttributeName": "pk", "KeyType": "HASH"}, {"AttributeName": "sk", "KeyType": "RANGE"}],
         )
-        s = Store(c, "t", schedule=lambda *a: s.scheduled.append(a), sleep=lambda _s: None)
+        s = Store(Atomic(c), "t", schedule=lambda *a: s.scheduled.append(a), sleep=lambda _s: None)
         s.scheduled = []
         yield s
 

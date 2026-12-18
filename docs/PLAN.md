@@ -7,43 +7,46 @@ Status key: ✅ done · ◐ partial · ☐ pending · ⏸ deferred (intentionall
 
 ## 1. Where things stand
 
-| Area | Status | Notes |
+Naming (D-56): "MVP" and "post-MVP phases 1–4" are historical. The next real **Phase 1 starts after Codex verifies the P0 baseline** (`docs/CODEX_HANDOVER.md`). Baseline: tag `p0-baseline`; rollback: tag `pre-p0`.
+
+| Area | Status | Evidence |
 |---|---|---|
 | MVP (ingest, decision engine, referral workflow, frontend, deploy) | ✅ | Deployed: API Gateway + Lambda + DynamoDB + S3 + Scheduler; Vercel frontend |
-| Post-MVP phase 1: correctness (D-35–D-38) | ✅ | Server-stored decisions, transactional idempotency, versioned place pool, server-enforced confirmation, tile-failure fallback |
-| Post-MVP phase 2: evaluation (D-39–D-43) | ✅ | Replay, hybrid not adopted, automated reference evaluator. Open findings in `SUITABILITY_REVIEW.md` |
-| Suitability F4 fix | ☐ needs approval | Genuine defect; fix and acceptance criteria in `SUITABILITY_REVIEW.md` §3 |
-| Spec reconciliation (§5.2, §5.4, 12 km reach) | ☐ needs approval | Documentation only; no behaviour change |
-| Phase 3: UI | ◐ | Revised mockups `docs/mockups/phase3-r2.html` await approval. **No UI build before approval** |
-| Phase 4: submission (video, writeup, public repo, teardown) | ⏸ | Deferred by the team; more enhancement work first |
-| Hindi text | ⏸ | Deferred. All UI strings go through one message table (see 3.F) so Hindi is a data change later |
+| Historical correctness pass (D-35–D-38) | ✅ | Superseded in part by P0 below |
+| Historical evaluation (D-39–D-43) | ✅ | `RESULTS.md` frozen; `REFERENCE_EVAL.md` |
+| **P0 hardening (18 Dec)** | ✅ | D-44–D-55; `tests/test_p0.py`; `docs/P0_VERIFICATION.md` (local + live) |
+| Suitability F4 + wheelchair inference | ✅ | D-44, D-45; `domain/suitability.py`; addendum `EVALUATION_ADDENDUM_P0.md` |
+| Spec reconciliation (§5.2 de-addiction, §5.4 confirmation, 12 km reach) | ✅ | D-44, D-52, D-53 (spec amendments recorded in the decision log; the spec file keeps its original text) |
+| UI redesign | ⏸ | The current look is not final. Mockups are functional references only; a new premium direction needs approval first (handover §12) |
+| Submission (video, writeup, public repo, teardown) | ⏸ | Deferred by the team |
+| Hindi text | ⏸ | Deferred; strings should move to one message table first |
 
-## 2. Engineering risks: checked against the code
+## 2. Engineering items: status against the code (18 Dec, after P0)
 
-| # | Risk | Status | What the code does today | Plan | Acceptance criteria |
+| # | Item | Status | Where / what | Acceptance criteria | Verification |
 |---|---|---|---|---|---|
-| E1 | Idempotency bound to the request | ☐ | `create()` stores only the key → referral id (`referrals.py` create). The same key with a different body returns the first referral, silently | Store `sha256(canonical body)` with the key. Same key + same hash → replay; same key + different hash → `422 idempotency_mismatch` | Test: same key + different `choice` → 422 and no new referral; 20 parallel same-key/same-body creates → 1 referral |
-| E2 | Recovering a created referral after the recommendation expires | ☐ | `create_referral` loads the decision (15 min) **before** checking the key, so a late retry gets `decision_expired` even though the referral exists | Check the idempotency record first; replay it regardless of decision age | Test: create, advance clock 16 min, retry with the same key → 200 with the original referral |
-| E3 | Mandatory version on capacity edits | ◐ | Server checks `version` only if it is sent (`api.py` ct_places). The client sends the pool version **at save time**, so a draft typed before a poll can be paired with a newer version | Server: `version` required (400 without it). Client: capture the version when editing starts, keep it through polls, send that one; on 409 show the new numbers beside the input and keep the draft for re-entry | Tests: no version → 400; stale version → 409 `pool_changed`; UI test: poll during an edit does not change the sent version |
-| E4 | Durable expiry: scheduling, retries, reconciliation | ◐ | Lazy expiry on every read (correct); Scheduler one-shot with 2 retries; schedule failures are swallowed; no DLQ; no sweep | Log failed schedule creation (structured, no ids beyond referral); add a DLQ for the expiry target; a 15-min sweep of open referrals past `expires_at` via the existing ingest-style schedule (one query per workspace partition is not possible, so the sweep uses a sparse `OPEN#` index item written with each open referral) | Fault test: scheduler raises → referral still expires on the next read and on the sweep; sweep is idempotent (version condition) |
-| E5 | Monotonic snapshot publication | ◐ | Pointer update is version-conditioned (no lost update) but does not compare `page_generated_at`, so an older page fetched later could replace a newer one | Condition also on `page_generated_at` being newer or equal; keep last-known-good | Test: publishing an older page → skipped with reason, pointer unchanged |
-| E6 | Structured decline reasons | ◐ | UI offers fixed chips; server accepts any text (truncated to 80) | Enum: `full`, `group_not_accepted`, `needs_not_met`, `closed`, `no_answer_simulated`, `other`; reject anything else | Test: unknown reason → 400; audit event stores the code, not free text |
-| E7 | Versioned decision receipts | ◐ | Decision stores intake, options, outcome | Add `snapshot_id`, `page_generated_at`, `algorithm_version` (a constant bumped with any rule change, e.g. the F4 fix), routing source (road / straight line) | Test: receipt fields present; referral detail shows them |
-| E8 | Pagination and bounded queries | ☐ | `list()` and `events()` query a whole partition, no `Limit`, no `LastEvaluatedKey` | `Limit` 50 + cursor on lists; events capped at 200; ignore expired-and-closed items older than 24 h | Test with 120 referrals: two pages, no duplicates; p95 list < 400 ms at that size |
-| E9 | Fallback resets attempt fields | ☐ | `fallback()` sets attempt/current/expires_at but keeps `extension` and `held_at` from the last attempt, so the new attempt can't request an extension | Clear `extension`, `held_at`, `suitability_confirmed` (re-set only if confirmed again) on fallback | Test: held → extension requested → expired → fallback → extension can be requested again |
-| E10 | Adaptive polling without overlap | ☐ | Caretaker polls every 4 s and referrals every 10 s with `setInterval`, no in-flight guard; only the referral page pauses when hidden | One polling hook: never overlaps, backs off 4 → 8 → 16 s when unchanged or on errors and on 429, pauses when hidden, refreshes on focus | Unit test of the hook; a network trace shows no concurrent identical GETs |
-| E11 | Rate limits: per session, per endpoint, cost-aware | ◐ | Stage-wide 20 rps / burst 40 only | Route throttles: `/options` 2 rps (it calls Amazon Location), landmark search 3 rps; per-session counters in DynamoDB (TTL'd) for searches (e.g. 40/session/hour) and options (20/hour) → 429 with `Retry-After` | Test: 41st search in an hour → 429; UI shows "slow down" without losing input |
-| E12 | Cache public data only | ◐ | Every response is `no-store` | `/city` and `/shelters/{code}`: `public, max-age=300, stale-while-revalidate=600`, keyed by snapshot id; all workspace routes stay `no-store` | Header test per route; no `Authorization` route is cacheable |
-| E13 | Lambda concurrency and throttling | ◐ | No reserved concurrency (account limit 10, by design); API throttles exist; the client shows a generic error on 429/503 | Client treats 429/503 as "busy, retrying" with backoff; keep reserved concurrency off | Load test at 30 rps for 60 s: no 5xx other than 429/503; UI recovers |
-| E14 | Structured logging and correlation | ◐ | JSON line per request (route, status, ms), errors by type | Add API Gateway request id and a client-sent `X-Request-Id`; error responses return it; never log bodies, search text or intake | Test: error response carries `request_id`; log line contains it; grep of logs finds no intake fields |
-| E15 | Latency targets | ☐ | Not measured | Targets (warm, p95): `/city` < 500 ms, `/options` < 2.5 s (with route matrix), referral actions < 600 ms; cold start < 3 s. Measure with a script over 50 calls and record in `docs/RESULTS.md` addendum | Script output committed; any miss has a note |
-| E16 | E2E, concurrency, fault-injection and regression tests | ◐ | 264 backend tests incl. concurrency (moto) and boundaries; ad hoc Playwright runs; no committed e2e | Committed Playwright smoke: intake → options → request → simulated hold → arrived, desktop + mobile; fault injection: route matrix down, scheduler down, tiles 403 | CI runs unit tests; e2e runs on demand against the deployed stack |
-| E17 | HLD, LLD, state machines, API contracts, ADRs | ◐ | Spec, DECISIONS and WALKTHROUGH cover most of it; no single API contract | `docs/ARCHITECTURE.md`: HLD diagram, referral state machine, data model, endpoint table with errors. ADRs stay in DECISIONS | Every route and error code is listed; a teammate can explain each state transition |
-| E18 | Free-tier usage and deployment | ◐ | Budget alerts at 10/40/100% of $50; 3-day logs | Monthly usage check script (Lambda, DynamoDB, Location requests, Scheduler). Evaluate Amplify Hosting **on paper only**, keeping Vercel | Usage table in `AWS_CHECKLIST.md`; Amplify note: no deploy, no cost |
+| E1 | Idempotency bound to the request | ✅ | `referrals.py` `idem_lookup`, `create`; hash of decision, choice and confirmation | Same key + other body → 409 `idempotency_conflict`, no write; 20 parallel same-key → 1 referral | `test_p0.py`; live: 20 → 1 referral, 1 `requested` event |
+| E2 | Retry after the recommendation expires | ✅ | `api.create_referral` looks the key up before `load_decision` | Retry at +16 min (and up to 24 h) returns the original | `test_same_key_same_request_returns_original_even_after_recommendation_expired` |
+| E3 | Mandatory version on capacity edits | ✅ | API requires `version`; `Caretaker.tsx` captures it when editing begins | No version → 400; stale → 409 `pool_changed` with the new pool | API tests; live probe |
+| E4 | Durable expiry | ✅ | DUE markers + 5-min reconciler (D-50); one-time schedules with `attempt_seq`; `schedule_failed` log | Scheduler down → hold still expires and releases. Reconciliation is a backstop only: every read and every hold/save already refuses or expires overdue holds, so a stale hold is never actionable | `test_reconciler_expires_holds_when_the_schedule_was_never_created`; live reconciler log |
+| E5 | Monotonic snapshot publication | ✅ | `ingest/pipeline.py` `publication_decision` (D-51). Monotonic on observed night and newest per-cell report time, **not** on `page_generated_at` (D-24) | Older night or frontier → rejected; partial → rejected; unchanged → skipped; lost race → no overwrite | `test_ingest.py` P0-G tests (local only; no forced live ingest) |
+| E6 | Structured decline reasons | ✅ | `DECLINE_REASONS` enum (D-55) | Free text → 400; event stores the code | API test; live probe |
+| E7 | Decision receipts | ✅ | `receipt` on the decision and the referral: policy version, snapshot id, all four times, routing, candidate order, exclusions, notes; confirmation record per attempt | Fields present and immutable (no update path) | `test_decision_receipt_is_stored_with_the_referral` |
+| E8 | Pagination and bounded queries | ◐ | Reads are capped (`SWEEP_LIMIT` 200 referrals per workspace; reconciler 100 markers); no cursor yet | `Limit` 50 + cursor: 120 referrals → **3 pages** (50, 50, 20), no duplicates | Pending (P1) |
+| E9 | Fallback resets attempt fields | ✅ | `fallback` REMOVEs `held_at`, `extension`; new `attempt_seq` and confirmation | Extension can be requested again on the new attempt | `test_fallback_starts_a_clean_attempt` |
+| E10 | Adaptive polling without overlap | ☐ | `setInterval` polling | One hook: no overlap, backoff, pause when hidden | Pending (P1, with UI work) |
+| E11 | Rate limits | ◐ | Stage-wide 20 rps / burst 40. Rate limiting reduces cost and accidents; it is **not** complete abuse protection (no per-session quotas, no bot defence) | Per-route throttles and per-session counters → 429 with `Retry-After` | Pending (P1) |
+| E12 | Cache public data only | ◐ | All `no-store` | Public routes cacheable by snapshot id; workspace routes `no-store` | Pending (P2) |
+| E13 | Throttling vs failures vs latency | ◐ | Server maps DynamoDB throttling and transaction conflicts to 503 `busy`; API Gateway gives 429. These are back-pressure, counted separately from 5xx failures and from latency | Client retries 429/503 with backoff and says "busy, retrying" | Live: 6 × 503 retried to success in run 1, 0 in run 2 (`P0_VERIFICATION.md`); client backoff pending |
+| E14 | Correlation ids | ☐ | JSON log per request | Request id in errors and logs; no bodies logged | Pending (P2) |
+| E15 | Latency targets | ☐ | Not measured (distinct from throttling and failures) | p95 targets in the old plan | Pending (P2) |
+| E16 | E2E and fault tests | ◐ | 328 backend tests incl. P0 concurrency, boundaries and scheduler-failure injection (local); live P0 script | Committed Playwright smoke | Pending (P1) |
+| E17 | Architecture and API contract | ✅ | `docs/CODEX_HANDOVER.md` §3–§9 | Every route and error code listed | Handover |
+| E18 | Free-tier usage | ◐ | Budgets, 3-day logs; reconciler adds ≈ 8,640 Lambda + Scheduler invocations / month (free tier) | Monthly usage table | Pending (P2) |
 
 ## 3. Phase 3 UI implementation plan (after mockup approval only)
 
-Order: E3, E6, E9 and E10 first, because the UI depends on them. Then screens A–E from the mockup.
+E3, E6 and E9 are done (P0). E10 comes first. The screens below are functional references only: the visual design will be redone (handover §12).
 
 - **A. City.** Map markers grouped with one status per shelter: reported last night (room / full / over capacity) / earlier reports only / no report in 7 nights. Three separate indicators: occupancy among reporting shelters, reporting coverage, capacity coverage. A searchable list is the accessible alternative and the no-tiles fallback. A stacked-location list handles shelters at the same coordinates.
   *Accept:* a keyboard user can reach every shelter without the map; tiles blocked → list within 15 s (D-38).

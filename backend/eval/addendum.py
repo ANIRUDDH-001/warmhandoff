@@ -1,8 +1,8 @@
 """P0 evaluation addendum: the frozen replay with three suitability versions (RESULTS.md stays untouched).
 
   v1            the suitability rules evaluated in docs/RESULTS.md (eval/suitability_v1.py, frozen)
-  F4 only       v1 + D-43: de-addiction need never met by a gender label or on a mixed building
-  F4+wheelchair current rules: D-43 + D-44 (wheelchair access never inferred from a disability label)
+  F4 only       v1 + D-44: de-addiction need never met by a gender label or on a mixed building
+  F4+wheelchair current rules: D-44 + D-45 (wheelchair access never inferred from a disability label)
 
 Same facts, cases, seeds, 12 km candidate set and D-40 ranking as the frozen replay; only ``assess`` changes.
 Writes docs/EVALUATION_ADDENDUM_P0.md.  Run: PYTHONPATH="src;eval" uv run python eval/addendum.py
@@ -118,9 +118,9 @@ def main():
               "* Cases repeat shelter-nights: many pickups share the same first-contact shelter on the same night, so",
               "  counts of changed cases overstate independent evidence. The distinct shelter-night count is the honest unit.",
               "* A wheelchair or de-addiction group now gets *confirm first* instead of *recommend* where the label alone",
-              "  used to count as evidence. That is the intended, more conservative behaviour (D-43, D-44), even where",
+              "  used to count as evidence. That is the intended, more conservative behaviour (D-44, D-45), even where",
               "  it lowers the recommend rate.",
-              "* The wheelchair correction (D-44) changes no case here: under v1 every wheelchair case already had an",
+              "* The wheelchair correction (D-45) changes no case here: under v1 every wheelchair case already had an",
               "  unknown first contact (100% confirm first). It still matters: v1 marked wheelchair access *yes* at any",
               "  shelter labelled for disabled people, which the API would have shown as a plain recommendation.",
               "* De-addiction cases can move to a different first contact (\"recommend -> recommend\") because a shelter",

@@ -7,10 +7,10 @@ Rules (see docs/DECISIONS.md D-04, D-15):
   volunteer is asked to confirm on the call.
 * Wheelchair access is never inferred: not from a floor, and not from a
   "Handicapped" label either (a label for disabled people does not state step-free
-  access, an accessible toilet or a usable bed). It stays "unknown" (D-44).
+  access, an accessible toilet or a usable bed). It stays "unknown" (D-45).
 * De-addiction support is a requirement of the person who needs it: "yes" only when
   the shelter is labelled for de-addiction on a single-purpose building, otherwise
-  "unknown" (D-43, fixes F4). A de-addiction-only or recovery shelter is unsuitable
+  "unknown" (D-44, fixes F4). A de-addiction-only or recovery shelter is unsuitable
   for people who don't need it. Illness is a note, never a suitability claim.
 * The group stays together, so a shelter must suit every person.
 """

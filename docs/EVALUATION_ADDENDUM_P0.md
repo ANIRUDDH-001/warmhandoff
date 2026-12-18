@@ -126,9 +126,9 @@ Regression check: groups without a wheelchair or de-addiction need: 320 of 320 c
 * Cases repeat shelter-nights: many pickups share the same first-contact shelter on the same night, so
   counts of changed cases overstate independent evidence. The distinct shelter-night count is the honest unit.
 * A wheelchair or de-addiction group now gets *confirm first* instead of *recommend* where the label alone
-  used to count as evidence. That is the intended, more conservative behaviour (D-43, D-44), even where
+  used to count as evidence. That is the intended, more conservative behaviour (D-44, D-45), even where
   it lowers the recommend rate.
-* The wheelchair correction (D-44) changes no case here: under v1 every wheelchair case already had an
+* The wheelchair correction (D-45) changes no case here: under v1 every wheelchair case already had an
   unknown first contact (100% confirm first). It still matters: v1 marked wheelchair access *yes* at any
   shelter labelled for disabled people, which the API would have shown as a plain recommendation.
 * De-addiction cases can move to a different first contact ("recommend -> recommend") because a shelter

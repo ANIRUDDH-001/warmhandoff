@@ -114,6 +114,29 @@ def main():
     results["capacity"] = {"first_save": code, "stale_save": [stale[0], stale[1].get("error", {}).get("code")],
                            "hold": [h1[0], h1[1].get("state")], "second_hold": [h2[0], h2[1].get("error", {}).get("code")],
                            "pool": {k: pool.get(k) for k in ("free", "held", "available", "version")}}
+    # 6. hold race on real DynamoDB: N referrals (one search each, D-49) compete for K places at one shelter
+    n, k = 5, 2
+    vol2 = call(base, "POST", "/sessions")[1]["token"]
+    ct2 = call(base, "POST", "/sessions/caretaker", token=vol2)[1]["token"]
+    rids, code0 = [], None
+    for _ in range(n):
+        _, dd = call(base, "POST", "/options", {"people": [{"category": "man"}], "pickup": {"lat": 28.5672, "lng": 77.2100}}, vol2)
+        b0 = body_for(dd, 0)
+        code0 = code0 or b0["confirm_code"]
+        if b0["confirm_code"] != code0:
+            continue
+        c, r = with_retry(lambda: call(base, "POST", "/referrals", b0, vol2, "p0-" + uuid.uuid4().hex[:12]))[:2]
+        if c == 201:
+            rids.append(r["id"])
+    call(base, "PUT", f"/caretaker/places/{code0}", {"free": k, "version": 0}, ct2)
+    with ThreadPoolExecutor(n) as ex:
+        holds = list(ex.map(lambda rid: with_retry(lambda: call(base, "POST", f"/caretaker/referrals/{rid}/confirm",
+                                                                   {"hold_minutes": 5}, ct2)), rids))
+    pool2 = {x["code"]: x for x in call(base, "GET", "/caretaker/referrals", token=ct2)[1]["pools"]}.get(code0, {})
+    results["hold_race"] = {"referrals": len(rids), "places": k, "held_ok": sum(1 for c, _, _ in holds if c == 200),
+                            "refused": dict(Counter(b.get("error", {}).get("code") for c, b, _ in holds if c != 200)),
+                            "retries": sum(r for _, _, r in holds),
+                            "pool": {x: pool2.get(x) for x in ("free", "held", "available")}}
     print(json.dumps({"api": base, "results": results, "http_attempts": dict(ATTEMPTS)}, indent=1))
 
 

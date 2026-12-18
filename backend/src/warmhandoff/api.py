@@ -33,7 +33,7 @@ log.setLevel(logging.INFO)
 DELHI = (28.35, 28.95, 76.80, 77.40)
 MAX_PEOPLE = 8
 NEEDS = ("wheelchair", "deaddiction", "unwell")
-POLICY_VERSION = "2026-12-18.p0"  # ranking D-40 unchanged; suitability D-43 (de-addiction), D-44 (wheelchair)
+POLICY_VERSION = "2026-12-18.p0"  # ranking D-40 unchanged; suitability D-44 (de-addiction), D-45 (wheelchair)
 LEGACY_REASONS = {v: k for k, v in DECLINE_REASONS.items()} | {"Doesn't suit this group": "cannot_take_group"}
 TRI = ("yes", "no", "unknown")
 

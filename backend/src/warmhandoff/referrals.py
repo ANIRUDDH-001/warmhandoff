@@ -41,10 +41,10 @@ REPLY_SECONDS = int(os.environ.get("REPLY_SECONDS", "180"))
 HOLD_MINUTES = int(os.environ.get("HOLD_MINUTES", "30"))
 EXTENSION_MINUTES = 15
 DECISION_SECONDS = 15 * 60  # a recommendation can start a referral for 15 minutes
-FALLBACK_SECONDS = 60 * 60  # a referral may move to its next stored option for 60 minutes (D-47)
-IDEM_RETAIN_SECONDS = 24 * 3600  # a retry with the same key returns the original result for 24 h (D-45)
+FALLBACK_SECONDS = 60 * 60  # a referral may move to its next stored option for 60 minutes (D-48)
+IDEM_RETAIN_SECONDS = 24 * 3600  # a retry with the same key returns the original result for 24 h (D-46)
 KEEP_SECONDS = 3 * 24 * 3600  # TTL clean-up of demo data (never used for correctness)
-MAX_PLACES = 500  # bound for shelters whose listed capacity is 0 or unknown (D-46)
+MAX_PLACES = 500  # bound for shelters whose listed capacity is 0 or unknown (D-47)
 OPEN = ("REQUESTED", "HELD")
 RETRYABLE = ("DECLINED", "EXPIRED", "CANCELLED")
 TRANSITIONS = {
@@ -341,13 +341,15 @@ class Store:
             self._tx(ops)
         except (Conflict, Busy) as e:
             failed = e.failed if isinstance(e, Conflict) else ()
-            if idem_key and (isinstance(e, Busy) or idem_at in failed):
-                # A concurrent request with the same key is committing or has committed: wait for its record.
-                for delay in (0.05, 0.1, 0.2, 0.4):
-                    self.idem_lookup(ws, idem_key, req_hash or "")  # raises Replay / Conflict once visible
-                    self.sleep(delay)
-                self.idem_lookup(ws, idem_key, req_hash or "")
-                raise Busy("A request with this key is still being processed. Retry.") from e
+            if idem_key:
+                # A concurrent request with the same key may have committed (DynamoDB does not always say which
+                # item failed) or may still be committing: the key record decides, before anything else.
+                self.idem_lookup(ws, idem_key, req_hash or "")  # raises Replay / Conflict once visible
+                if isinstance(e, Busy) or idem_at in failed:
+                    for delay in (0.05, 0.1, 0.2, 0.4):
+                        self.sleep(delay)
+                        self.idem_lookup(ws, idem_key, req_hash or "")
+                    raise Busy("A request with this key is still being processed. Retry.") from e
             if lock_at is not None and lock_at in failed:
                 raise Conflict("This recommendation already started a referral. Open it from My referrals.",
                                code="decision_used") from e
@@ -371,7 +373,7 @@ class Store:
                  current_night: str | None = None) -> dict:
         """Start the next attempt with the next stored option, after a decline, expiry or cancellation.
 
-        Freshness (D-47): only within FALLBACK_SECONDS of the recommendation and while the DUSIB report it
+        Freshness (D-48): only within FALLBACK_SECONDS of the recommendation and while the DUSIB report it
         was based on is still the newest; otherwise the volunteer must search again."""
         now = time.time() if now is None else now
         item = self.get(ws, rid, now, with_events=False)
