@@ -197,6 +197,10 @@ export default function InsightsPage() {
         <small>{data.window.length} nights · DUSIB</small>
       </div>}
     </header>
+    <div className="card pad insight-card-head">
+      <p className="small">Planning for several groups together?</p>
+      <Link to="/allocation" className="btn btn-quiet">Open allocation explorer</Link>
+    </div>
     {pending && !data && <Loading label="Loading shelter intelligence…" />}
     {error && !data && <ErrorState title="Shelter intelligence unavailable" message={error} onRetry={retry} />}
     {data && totals && <>

@@ -14,6 +14,7 @@ import AboutPage from "./pages/About";
 import { usePolling } from "./polling";
 
 const InsightsPage = lazy(() => import("./pages/Insights"));
+const AllocationPage = lazy(() => import("./pages/Allocation"));
 
 interface CityState {
   city: City | null;
@@ -138,6 +139,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<CityPage />} />
             <Route path="/insights" element={<Suspense fallback={<Loading label="Opening shelter intelligence…" />}><InsightsPage /></Suspense>} />
+            <Route path="/allocation" element={<Suspense fallback={<Loading label="Opening allocation explorer…" />}><AllocationPage /></Suspense>} />
             <Route path="/new" element={<IntakePage />} />
             <Route path="/new/options" element={<OptionsPage />} />
             <Route path="/referrals" element={<ReferralsPage />} />
