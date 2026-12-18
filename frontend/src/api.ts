@@ -106,12 +106,12 @@ export const api = {
         body: { people: intake.people, pickup: intake.pickup },
       }),
     ),
-  createReferral: (decisionId: string, choice: number, confirmedSuitability: boolean, idem: string) =>
+  createReferral: (decisionId: string, choice: number, conf: Confirm, idem: string) =>
     withVolunteer((token) =>
       request<Referral>("POST", "/referrals", {
         token,
         idem,
-        body: { decision_id: decisionId, choice, confirmed_suitability: confirmedSuitability },
+        body: { decision_id: decisionId, choice, ...confirmBody(conf) },
       }),
     ),
   referrals: () => withVolunteer((token) => request<{ referrals: Referral[]; server_time: number }>("GET", "/referrals", { token })),
@@ -121,12 +121,24 @@ export const api = {
   caretaker: {
     list: async () =>
       request<{ referrals: Referral[]; pools: Pool[]; server_time: number }>("GET", "/caretaker/referrals", { token: (await caretaker()).token }),
-    places: async (code: string, free: number, version: number | null) =>
-      request<{ pool: Pool }>("PUT", `/caretaker/places/${code}`, { token: (await caretaker()).token, body: version === null ? { free } : { free, version } }),
+    /** `version` is the pool version the caretaker started editing from (0 when there was no pool yet). */
+    places: async (code: string, free: number, version: number) =>
+      request<{ pool: Pool }>("PUT", `/caretaker/places/${code}`, { token: (await caretaker()).token, body: { free, version } }),
     act: async (id: string, action: "confirm" | "decline" | "arrived" | "extend", body: object = {}) =>
       request<Referral>("POST", `/caretaker/referrals/${id}/${action}`, { token: (await caretaker()).token, body }),
   },
 };
+
+/** What the volunteer says they confirmed with one named shelter. Simulated in this demo: no shelter is contacted. */
+export interface Confirm {
+  code: string;
+  suitability: boolean;
+  capacity: boolean;
+}
+
+export function confirmBody(c: Confirm | null) {
+  return c ? { confirm_code: c.code, confirmed_suitability: c.suitability, confirmed_capacity: c.capacity } : {};
+}
 
 export function newIdemKey(): string {
   return crypto.randomUUID().replace(/-/g, "");

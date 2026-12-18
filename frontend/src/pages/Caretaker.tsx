@@ -5,7 +5,12 @@ import { Empty, ErrorState, Icon, Loading, SimTag } from "../components/ui";
 import { categoryName, clock, countdown, shortName } from "../format";
 import type { Pool, Referral } from "../types";
 
-const REASONS = ["Full tonight", "Doesn't suit this group", "Closed tonight"];
+const REASONS: [code: string, label: string][] = [
+  ["full", "Full tonight"],
+  ["cannot_take_group", "Can't take this group"],
+  ["needs_not_met", "Can't meet this group's needs"],
+  ["closed", "Closed tonight"],
+];
 
 export default function CaretakerPage() {
   const [list, setList] = useState<Referral[] | null>(null);
@@ -65,6 +70,7 @@ export default function CaretakerPage() {
 
 function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; onChange: () => void }) {
   const [draft, setDraft] = useState<string | null>(null); // null: show the server's number
+  const [base, setBase] = useState<number | null>(null); // pool version when editing began
   const free = draft ?? String(pool ? pool.free : r.places);
   const [minutes, setMinutes] = useState(30);
   const [busy, setBusy] = useState<string | null>(null);
@@ -96,9 +102,10 @@ function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; on
     if (!Number.isInteger(n) || n < 0 || n > 500) return setMsg("Enter a whole number from 0 to 500.");
     run("places", async () => {
       try {
-        await api.caretaker.places(r.current.code, n, pool ? pool.version : null);
+        await api.caretaker.places(r.current.code, n, base ?? (pool ? pool.version : 0));
       } finally {
         setDraft(null); // show what the server now says, whether or not the save went through
+        setBase(null);
       }
     });
   };
@@ -124,7 +131,7 @@ function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; on
         <div className="stack" style={{ marginTop: 14 }}>
           <div className="row">
             <label htmlFor={`free-${r.id}`} className="lbl">Empty beds right now</label>
-            <input id={`free-${r.id}`} className="textarea" style={{ minHeight: 40, width: 90 }} inputMode="numeric" value={free} onChange={(e) => setDraft(e.target.value)} />
+            <input id={`free-${r.id}`} className="textarea" style={{ minHeight: 40, width: 90 }} inputMode="numeric" value={free} onChange={(e) => { if (draft === null) setBase(pool ? pool.version : 0); setDraft(e.target.value); }} />
             <button className="btn btn-quiet btn-sm" disabled={!!busy || draft === null && !!pool} onClick={savePlaces}>{busy === "places" ? "Saving…" : "Save"}</button>
           </div>
           <p className="small muted" aria-live="polite">
@@ -148,8 +155,8 @@ function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; on
           </div>
           <div className="row">
             <span className="lbl">Or decline:</span>
-            {REASONS.map((reason) => (
-              <button key={reason} className="chip" disabled={!!busy} onClick={() => run("decline", () => api.caretaker.act(r.id, "decline", { reason }))}>{reason}</button>
+            {REASONS.map(([reason, label]) => (
+              <button key={reason} className="chip" disabled={!!busy} onClick={() => run("decline", () => api.caretaker.act(r.id, "decline", { reason }))}>{label}</button>
             ))}
           </div>
         </div>

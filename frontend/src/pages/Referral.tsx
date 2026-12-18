@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, ApiError } from "../api";
+import { api, ApiError, confirmBody } from "../api";
 import MapView from "../components/Map";
 import { ErrorState, Icon, Loading, Ring, SimTag } from "../components/ui";
 import { categoryName, clock, countdown, minutes, shortName } from "../format";
@@ -72,7 +72,10 @@ export default function ReferralPage() {
     setBusy(action);
     setActionErr(null);
     try {
-      apply(await api.act(id, action, action === "fallback" ? { confirmed_suitability: nextConfirmed } : {}));
+      apply(await api.act(id, action, action === "fallback" && next
+        ? confirmBody({ code: next.code, suitability: !!next.needs_confirmation && nextConfirmed,
+                        capacity: next.needs_capacity_confirmation !== false && nextConfirmed })
+        : {}));
       if (action === "fallback") setNextConfirmed(false);
     } catch (e) {
       setActionErr(e instanceof ApiError ? e.message : "Couldn't reach the server. Try again.");
@@ -93,6 +96,7 @@ export default function ReferralPage() {
 
   const cur = r.current;
   const next = r.options[r.attempt + 1];
+  const nextNeeds = !!next && (!!next.needs_confirmation || next.needs_capacity_confirmation !== false);
   const canFallback = ["DECLINED", "EXPIRED", "CANCELLED"].includes(r.state) && !!next;
   const total = r.state === "HELD" && r.held_at ? r.expires_at - r.held_at : REPLY_S;
 
@@ -140,21 +144,24 @@ export default function ReferralPage() {
               {busy === "cancel" ? "Cancelling…" : "Cancel referral"}
             </button>
           )}
-          {canFallback && next.needs_confirmation && (
+          {canFallback && nextNeeds && (
             <div className="warnbox confirmbox" style={{ flexBasis: "100%" }}>
               <Icon name="warn" />
               <div>
-                <b>Call {shortName(next.name)} first.</b> Its listing doesn't say whether it takes:
-                <ul>{(next.to_confirm ?? []).map((t) => <li key={t}>{t}</li>)}</ul>
+                <b>Check with {shortName(next.name)} first.</b> Not shown by the records:
+                <ul>
+                  {next.needs_capacity_confirmation !== false && <li>Space for this group tonight</li>}
+                  {(next.to_confirm ?? []).map((t) => <li key={t}>{t}</li>)}
+                </ul>
                 <label className="check">
                   <input type="checkbox" checked={nextConfirmed} onChange={(e) => setNextConfirmed(e.target.checked)} />
-                  <span>I called and the shelter confirmed it takes everyone in this group.</span>
+                  <span>Simulated confirmation: record that {shortName(next.name)} confirmed these points. In this demo no shelter is contacted.</span>
                 </label>
               </div>
             </div>
           )}
           {canFallback && (
-            <button className="btn btn-primary" disabled={!!busy || (!!next.needs_confirmation && !nextConfirmed)} onClick={() => act("fallback")}>
+            <button className="btn btn-primary" disabled={!!busy || (nextNeeds && !nextConfirmed)} onClick={() => act("fallback")}>
               {busy === "fallback" ? "Requesting…" : `Try option ${r.attempt + 2}: ${shortName(next.name)}`}
             </button>
           )}

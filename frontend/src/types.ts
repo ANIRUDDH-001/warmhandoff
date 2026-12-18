@@ -84,6 +84,8 @@ export type Tier = "A" | "B" | "C";
 
 export interface Option {
   rank: number;
+  evidence_group?: number;
+  needs_capacity_confirmation?: boolean;
   code: string;
   name: string;
   type: ShelterType;
@@ -136,7 +138,9 @@ export interface RefOption {
   suitability: string | null;
   approx_location?: boolean;
   needs_confirmation?: boolean;
+  needs_capacity_confirmation?: boolean;
   to_confirm?: string[];
+  confirmation?: { code: string; suitability: boolean; capacity: boolean; simulated: boolean } | null;
   suitability_confirmed?: boolean;
 }
 

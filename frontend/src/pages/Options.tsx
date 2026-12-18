@@ -60,7 +60,9 @@ export default function OptionsPage() {
   const chosen: Option | undefined = opts[pick];
   const numbered: Numbered[] = opts.map((o, i) => ({ id: o.code, lat: o.lat, lng: o.lng, n: o.rank, pick: i === pick, label: o.name }));
 
-  const needsConfirm = chosen?.suitability.verdict === "unknown";
+  const needsSuit = chosen?.suitability.verdict === "unknown";
+  const needsRoom = !!chosen && chosen.needs_capacity_confirmation !== false;
+  const needsConfirm = needsSuit || needsRoom;
   const expired = stale || !d.decision_id;
 
   const searchAgain = async () => {
@@ -86,7 +88,7 @@ export default function OptionsPage() {
     if (!chosen) return;
     if (expired) return searchAgain();
     if (needsConfirm && !confirmed) {
-      setErr("Tick the box once the shelter has confirmed it suits everyone in the group.");
+      setErr("Tick the box to record what the shelter confirmed (simulated in this demo).");
       const box = document.getElementById("confirm-group");
       box?.scrollIntoView({ behavior: "smooth", block: "center" });
       box?.focus({ preventScroll: true });
@@ -95,7 +97,8 @@ export default function OptionsPage() {
     setBusy(true);
     setErr(null);
     try {
-      const r = await api.createReferral(d.decision_id, pick, needsConfirm && confirmed, idem.current);
+      const conf = needsConfirm && confirmed ? { code: chosen.code, suitability: needsSuit, capacity: needsRoom } : null;
+      const r = await api.createReferral(d.decision_id, pick, conf ?? { code: chosen.code, suitability: false, capacity: false }, idem.current);
       sessionStorage.removeItem(DECISION);
       nav(`/referrals/${r.id}`);
     } catch (e) {
@@ -187,15 +190,16 @@ export default function OptionsPage() {
           <div className="warnbox confirmbox" style={{ marginTop: 12 }}>
             <Icon name="warn" />
             <div>
-              <b>Call {shortName(chosen.name)} before requesting.</b> Its listing doesn't say whether it takes:
+              <b>Check with {shortName(chosen.name)} before requesting.</b> Not shown by the records:
               <ul>
+                {needsRoom && <li>Space for {d.intake.group_size} tonight: last night's report doesn't show it.</li>}
                 {chosen.suitability.checks.filter((c) => c.verdict === "unknown").map((c) => (
                   <li key={c.subject}>{c.reason}</li>
                 ))}
               </ul>
               <label className="check">
                 <input id="confirm-group" type="checkbox" checked={confirmed} onChange={(e) => { setConfirmed(e.target.checked); if (e.target.checked) setErr(null); }} />
-                <span>I called and the shelter confirmed it takes everyone in this group ({d.intake.group_size} {d.intake.group_size === 1 ? "person" : "people"}).</span>
+                <span>Simulated confirmation: record that {shortName(chosen.name)} confirmed the points above for this group ({d.intake.group_size} {d.intake.group_size === 1 ? "person" : "people"}). In this demo no shelter is contacted.</span>
               </label>
             </div>
           </div>
