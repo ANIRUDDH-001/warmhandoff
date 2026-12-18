@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import axe from "axe-core";
 import { runInsights } from "./insights.mjs";
+import { runAllocation } from "./allocation.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const base = "http://127.0.0.1:4173";
@@ -292,5 +293,6 @@ try {
     await run(browser, { width: 1280, height: 800 });
     await run(browser, { width: 390, height: 844 });
     await runInsights(browser, base, fixture);
+    await runAllocation(browser, base);
   } finally { await browser.close(); }
 } finally { server.kill(); }

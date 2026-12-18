@@ -26,6 +26,7 @@ jobs:
       - run: uv run ruff check .
       - run: uv run pytest -q
       - run: uv run python eval/phase3a_audit.py --verify
+      - run: uv run python eval/allocation_eval.py
   frontend:
     runs-on: ubuntu-latest
     defaults:
