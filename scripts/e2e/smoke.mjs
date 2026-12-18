@@ -199,6 +199,10 @@ async function run(browser, viewport) {
     await page.locator("button.btn-primary:visible", { hasText: "Find shelters" }).first().click();
     await page.waitForURL(/\/options/);
     assert.equal(afterReferral, "ref_fixture");
+    await page.goto(base + "/new"); // a separate new referral must not inherit another group's exclusions
+    await page.locator("button.btn-primary:visible", { hasText: "Find shelters" }).first().click();
+    await page.waitForURL(/\/options/);
+    assert.equal(afterReferral, undefined);
     assert.equal(maxRequests, 1);
     console.log(`Passed fixture-backed smoke at ${viewport.width}×${viewport.height}`);
   } finally { await context.close(); }

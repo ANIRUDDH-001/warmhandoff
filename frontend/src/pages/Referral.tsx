@@ -115,7 +115,7 @@ export default function ReferralPage() {
       category, needs: { wheelchair, deaddiction, unwell },
     }));
     sessionStorage.setItem(DRAFT, JSON.stringify({ people, pickup: r.intake.pickup, after_referral: r.id }));
-    nav("/new");
+    nav("/new", { state: { afterReferral: r.id } });
   };
   const total = r.state === "HELD" && r.held_at ? r.expires_at - r.held_at : REPLY_S;
 

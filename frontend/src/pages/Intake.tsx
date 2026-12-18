@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { api, ApiError } from "../api";
 import MapView from "../components/Map";
 import { Icon } from "../components/ui";
@@ -30,12 +30,12 @@ const PRESETS = [
 
 const blank = (): PersonIn => ({ category: "not_disclosed", needs: { wheelchair: "unknown", deaddiction: "unknown", unwell: "unknown" } });
 
-function loadDraft(): IntakeIn {
+function loadDraft(lineage?: string): IntakeIn {
   try {
     const d = sessionStorage.getItem(DRAFT);
     if (d) {
       const { people, pickup, after_referral } = JSON.parse(d) as IntakeIn;
-      return { people, pickup, after_referral };
+      return { people, pickup, after_referral: after_referral === lineage ? after_referral : undefined };
     }
   } catch {
     /* ignore */
@@ -47,12 +47,17 @@ const round3 = (x: number) => Math.round(x * 1000) / 1000;
 
 export default function IntakePage() {
   const nav = useNavigate();
-  const [f, setF] = useState<IntakeIn>(loadDraft);
+  const location = useLocation();
+  const lineage = (location.state as { afterReferral?: string } | null)?.afterReferral;
+  const [f, setF] = useState<IntakeIn>(() => loadDraft(lineage));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [geo, setGeo] = useState<string | null>(null);
 
   useEffect(() => sessionStorage.setItem(DRAFT, JSON.stringify(f)), [f]);
+  useEffect(() => {
+    if (!lineage) setF(current => current.after_referral ? { ...current, after_referral: undefined } : current);
+  }, [lineage]);
 
   const setPerson = (i: number, p: PersonIn) => setF({ ...f, people: f.people.map((x, j) => (j === i ? p : x)) });
   const setPickup = (lat: number, lng: number) => setF({ ...f, pickup: { lat: round3(lat), lng: round3(lng) } });

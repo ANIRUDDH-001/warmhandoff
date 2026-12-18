@@ -2,12 +2,12 @@
 
 ## Independent baseline
 
-The clean `main` checkout and `p0-baseline` both resolved to `0b2c405199c579e6f20729ff51634dd7a9694d40`. The actual historical rollback tag `pre-p0` resolves to `a75514caaa7ab00488f58599db65fe68b387fe24`; the handover's reported `5d54230` does not match that tag. Neither tag was moved.
+The clean `main` checkout and `p0-baseline` both resolved to `0b2c405199c579e6f20729ff51634dd7a9694d40`. The annotated historical rollback tag `pre-p0` has tag object `a75514caaa7ab00488f58599db65fe68b387fe24` and peels to commit `5d542308ee497b857763f0ae8aa47a20f17d47b6`, matching the handover. Neither tag was moved.
 
 | Check | Executed P0 result | Phase 1 local result |
 |---|---|---|
 | Python locked dependency install | `uv sync --locked` succeeded (31 packages) | Succeeded (32, including locked Ruff) |
-| Backend lint and pytest | clean; 328 passed | clean; 340 passed |
+| Backend lint and pytest | clean; 328 passed | clean; 341 passed |
 | npm locked install / audit | 100 packages, zero vulnerabilities reported | locked frontend retained; Playwright installed independently |
 | TypeScript / Vitest / Vite | passed; 5 tests; build succeeded | passed; 9 tests; build succeeded |
 | gitleaks | 45 commits scanned, zero findings | staged source changes scanned, zero findings |
@@ -28,10 +28,10 @@ The broad untracked-directory secret scan included ignored dependencies and loca
 
 | Finding | Status and implementation | Verification / limits |
 |---|---|---|
-| B1 marker loss | Confirmed. Expiry verifies attempt and exact deadline before a transition. Reconciliation retains a current unresolved obligation and advances a durable bounded cursor past failed items. | Injected Busy and Conflict, repeated replay, and failed-marker starvation regression. AWS scheduling was not fault-injected. |
+| B1 marker loss | Confirmed. Expiry verifies attempt and exact deadline before a transition. Reconciliation retains a current unresolved obligation and advances a durable bounded cursor past failed items. | Injected Busy, Conflict and DynamoDB throttling; successful expiration followed by failed marker deletion; repeated replay and failed-marker starvation regression. AWS scheduling was not fault-injected. |
 | B2 incomplete sweep | Confirmed. A transactional `HOLD#<code>#<rid>` marker accompanies holds and extensions and is deleted on release/arrival. A shelter-specific query checks the active total against a consistent versioned pool. Legacy/mismatched state uses at most ten pages of 200 history rows and fails closed if incomplete. | New and legacy holds beyond 205 historical records, existing capacity races; query complexity depends on active holds rather than total history for indexed shelters. |
 | B3 publication | Confirmed. Per-cell timestamps compare on overlapping nights; loss of previously timestamped evidence or failure to read the previous snapshot rejects a publication. Semantic hash includes all shelter facts, including names, labels, types, counts, timestamps and coordinate provenance. Snapshot object identity includes semantic hash. | Regression under advancing global frontier, existing ingest tests. DUSIB exposes no revision IDs. A changed count with the same timestamp can be a correction but cannot be independently verified; it remains historical evidence. |
-| B4 search again | Confirmed. Draft retains last referral and pickup; server binds exclusions to identical normalized intake, workspace, snapshot and an absolute one-hour lineage window. New evidence or changed intake resets exclusion. Repeated fallback/refresh inherits prior exclusions. Evidence freshness remains city-wide, even when candidates are excluded. | Direct workspace/intake/time/snapshot tests and browser fixture for exhausted options. |
+| B4 search again | Confirmed. Explicit search-again navigation retains last referral and pickup; server binds exclusions to identical normalized intake, workspace, snapshot and an absolute one-hour lineage window. New evidence or changed intake resets exclusion. Repeated fallback/refresh inherits prior exclusions. A separate new-referral entry clears the lineage. Evidence freshness remains city-wide, even when candidates are excluded. | Direct workspace/intake/time/snapshot tests and browser fixture for exhausted options and an independent new intake. |
 | B5 ranking/routing | Confirmed short-list truncation. Ranking keeps D-40 (evidence group, explicit suitability, travel time, code). Incomplete matrices, invalid duration/distance or service errors use straight-line estimates, with a visible travel source. | Domain test for short router results and unchanged historical addendum; no threshold experiment. |
 | B6 client identity | Confirmed. Single-flight volunteer initialization; creation identity and request body persisted in session storage for uncertain responses and reloads. Session expiry requires an explicit workspace reset. Reads and keyed creation have bounded retry on 429/503/network, while unkeyed mutations refresh state after errors before further actions. | Four Vitest regressions plus browser lost-response replay with identical key. Cross-tab simultaneous first-use remains a limitation. |
 
@@ -86,7 +86,7 @@ For the controlled initial-load experiment, the frozen P0 tag was archived into 
 | DOM content loaded | 161.1 (150.9–204.4) | 158.0 (139.7–163.2) |
 | Resource requests before city readiness | 6 each | 6 each |
 
-The local median differences are modest and ranges overlap. The verified production bundle grew from 313.65 KB to about 317.70 KB uncompressed JavaScript; the map chunk remains lazy-loaded. No broad frontend speedup is claimed.
+The local median differences are modest and ranges overlap. The verified entry bundle grew from 313.65 KB to about 318.18 KB uncompressed JavaScript in the final Phase 1 build; the map chunk remains lazy-loaded. No broad frontend speedup is claimed.
 
 ### Backend execution and external routing telemetry
 

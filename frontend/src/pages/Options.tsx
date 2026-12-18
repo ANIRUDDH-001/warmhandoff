@@ -110,6 +110,7 @@ export default function OptionsPage() {
       const r = await api.createReferral(operation.decisionId, operation.choice, operation.conf, operation.key);
       sessionStorage.removeItem(PENDING);
       sessionStorage.removeItem(DECISION);
+      sessionStorage.setItem(DRAFT, JSON.stringify({ ...intake, after_referral: undefined }));
       nav(`/referrals/${r.id}`);
     } catch (e) {
       if (e instanceof ApiError && (e.code === "decision_expired" || e.code === "decision_unknown")) setStale(true);
@@ -146,7 +147,7 @@ export default function OptionsPage() {
       <section className="list" aria-labelledby="opt-h">
         <div className="row" style={{ justifyContent: "space-between" }}>
           <h1 id="opt-h" className="t">Where to take them</h1>
-          <Link to="/new" className="btn btn-quiet btn-sm">Edit details</Link>
+          {!pending && <Link to="/new" state={{ afterReferral: intake.after_referral }} className="btn btn-quiet btn-sm">Edit details</Link>}
         </div>
         <p className="sub">
           {d.intake.group_size === 1 ? "1 person" : `${d.intake.group_size} people`}:{" "}
@@ -165,7 +166,7 @@ export default function OptionsPage() {
         )}
 
         {opts.length === 0 ? (
-          <Empty title="No shelter within reach suits this group" action={<Link className="btn btn-quiet" to="/new">Change the details</Link>}>
+          <Empty title="No shelter within reach suits this group" action={<Link className="btn btn-quiet" to="/new" state={{ afterReferral: intake.after_referral }}>Change the details</Link>}>
             Nothing within 12 km fits everyone together. Try splitting the group, or call DUSIB's control room.
           </Empty>
         ) : (
@@ -195,12 +196,13 @@ export default function OptionsPage() {
           Travel times: {d.routing === "road" ? "road routes from Amazon Location" : d.routing === "mixed" ? "road routes where available, otherwise straight-line estimates" : "straight-line estimates (road routing unavailable)"}.
         </p>
 
-        {chosen && expired && (
+        {chosen && expired && !pending && (
           <p className="warnbox" style={{ marginTop: 12 }}>
             <Icon name="warn" />
             This search is more than 15 minutes old. Search again so the request uses the latest report and travel times.
           </p>
         )}
+        {pending && <p className="warnbox" role="status">The previous request may have reached the server. Retry the same request to recover its result.</p>}
         {chosen && needsConfirm && !expired && (
           <div className="warnbox confirmbox" style={{ marginTop: 12 }}>
             <Icon name="warn" />
@@ -213,7 +215,7 @@ export default function OptionsPage() {
                 ))}
               </ul>
               <label className="check">
-                <input id="confirm-group" type="checkbox" checked={confirmed} onChange={(e) => { setConfirmed(e.target.checked); if (e.target.checked) setErr(null); }} />
+                <input id="confirm-group" type="checkbox" checked={confirmed} disabled={!!pending || busy} onChange={(e) => { setConfirmed(e.target.checked); if (e.target.checked) setErr(null); }} />
                 <span>Simulated confirmation: record that {shortName(chosen.name)} confirmed the points above for this group ({d.intake.group_size} {d.intake.group_size === 1 ? "person" : "people"}). In this demo no shelter is contacted.</span>
               </label>
             </div>

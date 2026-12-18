@@ -374,6 +374,39 @@ def test_reconciliation_cursor_progresses_past_persistent_failure(store, monkeyp
     assert store._get_raw("ws_a", first["id"])["state"] == "REQUESTED"
 
 
+def test_reconcile_recovers_from_dynamodb_throttle_and_marker_delete_failure(store, monkeypatch):
+    from botocore.exceptions import ClientError
+
+    r = store.create("ws_a", INTAKE, OPTS, 0, now=T)
+    sp(store, "018", 2, T)
+    store.confirm("ws_a", r["id"], hold_minutes=5, now=T + 1)
+    store.reconcile(now=T + REPLY_SECONDS)
+    tx = store.client.transact_write_items
+    delete = store.client.delete_item
+
+    def throttle(**kwargs):
+        raise ClientError({"Error": {"Code": "ThrottlingException", "Message": "injected"}}, "TransactWriteItems")
+
+    monkeypatch.setattr(store.client, "transact_write_items", throttle)
+    now = T + 301
+    assert store.reconcile(now=now)["markers"] == 0
+    assert store.pool("ws_a", "018")["held"] == 2
+    monkeypatch.setattr(store.client, "transact_write_items", tx)
+
+    def fail_marker_delete(**kwargs):
+        if kwargs["Key"]["pk"]["S"] == "DUE":
+            raise ClientError({"Error": {"Code": "ThrottlingException", "Message": "injected"}}, "DeleteItem")
+        return delete(**kwargs)
+
+    monkeypatch.setattr(store.client, "delete_item", fail_marker_delete)
+    assert store.reconcile(now=now)["markers"] == 0
+    assert store.pool("ws_a", "018")["held"] == 0
+    assert store._get_raw("ws_a", r["id"])["state"] == "EXPIRED"
+    monkeypatch.setattr(store.client, "delete_item", delete)
+    assert store.reconcile(now=now)["markers"] == 1
+    assert all_events(store, r["id"]).count("expired") == 1
+
+
 def test_duplicate_delayed_and_old_attempt_events_change_nothing(store):
     r = store.create("ws_a", INTAKE, OPTS, 0, now=T)
     store.decline("ws_a", r["id"], "full", now=T + 1)
