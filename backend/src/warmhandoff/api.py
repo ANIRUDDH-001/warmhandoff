@@ -2,7 +2,8 @@
 
 Public, read-only:   GET /health, GET /city, GET /shelters/{code}, GET /insights
 Sessions:            POST /sessions (volunteer), POST /sessions/caretaker
-Volunteer:           POST /options, POST /referrals, GET /referrals, GET /referrals/{id},
+Volunteer:           POST /options, POST /allocation/explore, POST /referrals,
+                     GET /referrals, GET /referrals/{id},
                      POST /referrals/{id}/cancel | /fallback | /extend
 Caretaker (simulated in the demo):
                      GET /caretaker/referrals, PUT /caretaker/places/{code},
@@ -464,6 +465,7 @@ _ROUTES = [
     ("POST", r"/sessions", "session"),
     ("POST", r"/sessions/caretaker", "caretaker_session"),
     ("POST", r"/options", "options"),
+    ("POST", r"/allocation/explore", "allocation"),
     ("POST", r"/referrals", "create"),
     ("GET", r"/referrals", "list"),
     ("GET", r"/referrals/(?P<rid>ref_[\w-]{6,20})", "get"),
@@ -540,6 +542,14 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float, query: d
         ws = _session(headers, "volunteer").workspace
         take_quota("options", now, ws)
         return 200, options(ws, body, now)
+    if name == "allocation":
+        from .allocation_api import explore
+
+        ws = _session(headers, "volunteer").workspace
+        if query:
+            raise ApiError(400, "invalid_query", "Allocation requests accept a JSON body only.")
+        take_quota("allocation", now, ws)
+        return 200, explore(ws, body, now)
 
     st = store()
     if name in ("create", "list", "get", "events", "vol_action"):
@@ -636,7 +646,15 @@ def handler(event, context):
             raw = base64.b64decode(raw).decode()
         if len(raw) > 20_000:
             raise ApiError(413, "too_large", "Request too large.")
-        body = json.loads(raw) if raw else {}
+        if raw and endpoint == "allocation":
+            from .allocation_api import strict_object
+
+            try:
+                body = json.loads(raw, object_pairs_hook=strict_object)
+            except (ValueError, RecursionError) as e:
+                raise ApiError(400, "invalid_json", "Send a valid bounded JSON object.") from e
+        else:
+            body = json.loads(raw) if raw else {}
         if not isinstance(body, dict):
             raise ApiError(400, "invalid_json", "Send a JSON object.")
         status, payload = route(method, path, headers, body, now, event.get("queryStringParameters"))
@@ -663,6 +681,8 @@ def handler(event, context):
             log.error(json.dumps({"route": endpoint, "method": method, "request_id": request_id,
                                   "error": type(e).__name__}))
     response_headers = {"content-type": "application/json", "cache-control": "no-store"}
+    if endpoint == "allocation":
+        response_headers["cache-control"] = "private, no-store"
     if retry_after:
         response_headers["retry-after"] = str(retry_after)
     if request_id:
