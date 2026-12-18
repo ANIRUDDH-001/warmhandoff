@@ -71,6 +71,8 @@ h1.t,h2.t{font-family:var(--display);font-size:36px;letter-spacing:-.035em;font-
 .ev.a{color:var(--ok)} .ev.a i{background:var(--ok);border-radius:50%}
 .ev.b{color:var(--earlier)} .ev.b i{border:2.5px solid var(--earlier);border-radius:50%}
 .ev.c{color:var(--unk)} .ev.c i{width:10px;height:10px;border:2px dashed var(--unk);transform:rotate(45deg);margin:0 1px}
+.ev.u{color:#6d4984} .ev.u i{border:2px dashed currentColor;border-radius:50%}
+.chart .bar i.uncertain{background:#6d4984}
 .ev.x{color:var(--over)} .ev.x i{background:var(--over);border-radius:50%;position:relative}
 .ev.x i::after{content:"";position:absolute;left:3px;right:3px;top:5px;height:2px;background:#fff}
 .sim-tag{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--unk);border:1px dashed var(--unk);background:var(--unk-soft);border-radius:999px;padding:2px 9px;white-space:nowrap}

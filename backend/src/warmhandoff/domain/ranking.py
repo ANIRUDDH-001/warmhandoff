@@ -53,7 +53,7 @@ class ShelterFacts:
     code: str
     name: str
     shelter_type: str
-    capacity: int
+    capacity: int | None
     lat: float | None
     lng: float | None
     nights: tuple[NightCount, ...]

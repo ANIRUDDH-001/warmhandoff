@@ -20,12 +20,14 @@ export interface CityShelter {
   code: string;
   name: string;
   type: ShelterType;
-  capacity: number;
+  capacity: number | null;
   lat: number | null;
   lng: number | null;
   labels: Record<string, boolean>;
   last: LastReport;
   last_night_count: number | null;
+  last_night_reported_at?: string | null;
+  observed_nights?: number;
 }
 
 export interface TypeSummary {
@@ -35,6 +37,7 @@ export interface TypeSummary {
   reporting: number;
   reporting_capacity: number;
   occupied: number;
+  comparable_occupied?: number;
 }
 
 export interface City extends SnapshotMeta {
@@ -44,6 +47,10 @@ export interface City extends SnapshotMeta {
     reporting: number;
     reporting_capacity: number;
     occupied: number;
+    comparable_occupied?: number;
+    comparable_reporting?: number;
+    occupied_without_capacity?: number;
+    uncertain_reporting?: number;
     silent_all_week: number;
     over_capacity_last_night: number;
     with_location: number;
@@ -58,7 +65,7 @@ export interface ShelterDetail extends SnapshotMeta {
     code: string;
     name: string;
     type: ShelterType;
-    capacity: number;
+    capacity: number | null;
     lat: number | null;
     lng: number | null;
     coord_source: string;

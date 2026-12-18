@@ -26,7 +26,7 @@ export default function AboutPage() {
         <p>Plain rules decide everything; no AI ranks or judges suitability.</p>
         <ul style={{ display: "grid", gap: 8, paddingLeft: 18 }}>
           <li>A shelter is only "yes" for a group when DUSIB's own label says so (for example "Women" or "Family"). A missing label means "ask". A floor level is never read as step-free access.</li>
-          <li>Shelters are grouped by evidence: <Evidence tier="A" />, <Evidence tier="B" />, <Evidence tier="C" />. Then by travel time from Amazon Location road routes.</li>
+          <li>Historical reporting and evidence of space for the group come first: <Evidence tier="A" />, <Evidence tier="B" />, <Evidence tier="C" />. Within an evidence group, documented suitability comes before travel time. Shelter code breaks an exact tie. Rounded travel times can hide a difference in the underlying times.</li>
           <li>We only recommend a shelter that reported room for the whole group on the latest night. Otherwise we say we can't recommend one, and list shelters worth a call.</li>
         </ul>
       </section>

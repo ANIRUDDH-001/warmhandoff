@@ -18,6 +18,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ..domain.history import city_summary, snapshot_facts
 from ..domain.suitability import labels_from_name
 from .parse import IST, Report, parse_report
 from .sanitise import sanitise
@@ -70,40 +71,19 @@ def build_snapshot(report: Report, coords: dict, snapshot_id: str, warnings: lis
             "nights": nights,
         })
 
-    def night_count(sh, d=last.isoformat()):
-        return next((n["count"] for n in sh["nights"] if n["night"] == d), None)
-
-    reporting = [s for s in shelters if night_count(s) is not None]
-    by_type = []
-    for t in ("rcc", "porta_cabin", "tent", "special_drive", "temporary", "summer"):
-        rows = [s for s in shelters if s["type"] == t]
-        rep = [s for s in rows if night_count(s) is not None]
-        by_type.append({
-            "type": t, "locations": len(rows), "capacity": sum(s["capacity"] for s in rows),
-            "reporting": len(rep), "reporting_capacity": sum(s["capacity"] for s in rep),
-            "occupied": sum(night_count(s) for s in rep),
-        })
-    return {
+    snapshot = {
         "snapshot_id": snapshot_id,
         "source": SOURCE_URL,
         "page_generated_at": report.page_generated_at.isoformat(),
         "fetched_at": report.fetched_at.isoformat(),
         "nights": [d.isoformat() for d in report.nights],
         "last_night": last.isoformat(),
-        "summary": {
-            "shelters": len(shelters),
-            "capacity": sum(s["capacity"] for s in shelters),
-            "reporting": len(reporting),
-            "reporting_capacity": sum(s["capacity"] for s in reporting),
-            "occupied": sum(night_count(s) for s in reporting),
-            "silent_all_week": sum(1 for s in shelters if all(n["count"] is None for n in s["nights"])),
-            "over_capacity_last_night": sum(1 for s in reporting if night_count(s) > s["capacity"]),
-            "with_location": sum(1 for s in shelters if s["lat"] is not None),
-            "by_type": by_type,
-        },
         "warnings": warnings[:50],
         "shelters": shelters,
     }
+    days = tuple(report.nights)
+    snapshot["summary"] = city_summary(snapshot_facts(snapshot, days), days)
+    return snapshot
 
 
 MAX_CELL_REGRESSION = 0.05  # share of previously reported cells that may vanish before a page counts as partial

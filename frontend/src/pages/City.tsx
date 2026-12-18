@@ -4,14 +4,18 @@ import { useCity } from "../App";
 import { api } from "../api";
 import MapView from "../components/Map";
 import type { Dot } from "../components/MapView";
-import { ErrorState, Evidence, Icon, Loading } from "../components/ui";
+import { ErrorState, Icon, Loading } from "../components/ui";
 import { ago, dateTime, dayName, pct, shortName, typeName } from "../format";
 import type { CityShelter, ShelterDetail } from "../types";
 
-const status = { a: "Reported within capacity", x: "Over capacity", b: "Earlier report only", c: "No report in seven nights" };
-function kind(s: CityShelter): Dot["kind"] {
-  if (s.last_night_count !== null) return s.last_night_count > s.capacity ? "x" : "a";
-  return s.last.count !== null ? "b" : "c";
+const status = { a: "Reported within capacity", x: "Over capacity", u: "Count needs context", b: "Earlier count only", c: "No count in the window" };
+function kind(s: CityShelter, latest: string): Dot["kind"] {
+  if (s.last_night_count !== null) {
+    const filed = s.last_night_reported_at ?? (s.last_night_reported_at === undefined && s.last.night === latest ? s.last.reported_at : null);
+    if (!filed || !s.capacity || s.capacity < 0) return "u";
+    return s.last_night_count > s.capacity ? "x" : "a";
+  }
+  return s.observed_nights || s.last.count !== null ? "b" : "c";
 }
 
 function Metric({ label, value, text, proportion }: { label: string; value: string; text: string; proportion: number }) {
@@ -33,14 +37,16 @@ export default function CityPage() {
   const trigger = useRef<HTMLElement | null>(null);
   const matches = useMemo(() => (city?.shelters ?? []).filter(s =>
     (s.name.toLowerCase().includes(q.trim().toLowerCase()) || s.code.includes(q.trim())) &&
-    (filter === "all" || filter === kind(s) || (filter === "unlocated" && (s.lat === null || s.lng === null)))), [city, q, filter]);
+    (filter === "all" || filter === kind(s, city!.last_night) || (filter === "unlocated" && (s.lat === null || s.lng === null)))), [city, q, filter]);
   const dots = useMemo<Dot[]>(() => matches.filter(s => s.lat !== null && s.lng !== null).map(s =>
-    ({ id: s.code, lat: s.lat!, lng: s.lng!, kind: kind(s), label: s.name })), [matches]);
+    ({ id: s.code, lat: s.lat!, lng: s.lng!, kind: kind(s, city!.last_night), label: s.name })), [city, matches]);
 
   if (error && !city) return <ErrorState title="Can't load the DUSIB report" message={error} onRetry={reload} />;
   if (!city) return <Loading label="Loading the latest DUSIB report…" />;
   const s = city.summary;
-  const occupancy = pct(s.occupied, s.reporting_capacity);
+  const comparable = city.shelters.filter(row => row.capacity && row.capacity > 0 && row.last_night_count !== null);
+  const comparableOccupied = s.comparable_occupied ?? comparable.reduce((sum, row) => sum + row.last_night_count!, 0);
+  const occupancy = pct(comparableOccupied, s.reporting_capacity);
   const reportCoverage = pct(s.reporting, s.shelters);
   const capacityCoverage = pct(s.reporting_capacity, s.capacity);
   const open = (code: string) => {
@@ -64,10 +70,11 @@ export default function CityPage() {
   };
 
   function shelterRow(m: CityShelter) {
+    const classification = kind(m, city!.last_night);
     return <button key={m.code} className="shelter-row" data-shelter-code={m.code} onClick={() => open(m.code)}>
       <span><strong>{shortName(m.name)}</strong><span className="small muted">Code {m.code} · {typeName[m.type]}{m.lat === null || m.lng === null ? " · No map location" : ""}</span>
-        <span className={`ev ${kind(m)}`}><i />{status[kind(m)]}</span></span>
-      <span className="evidence-value">{m.last_night_count !== null ? `${m.last_night_count}/${m.capacity}` : "—"}<span className="small muted">{m.last_night_count !== null ? dayName(city!.last_night) : "No report"}</span></span>
+        <span className={`ev ${classification}`}><i />{status[classification]}</span></span>
+      <span className="evidence-value">{m.last_night_count !== null ? (m.capacity && m.capacity > 0 ? `${m.last_night_count}/${m.capacity}` : m.last_night_count) : "—"}<span className="small muted">{m.last_night_count !== null ? dayName(city!.last_night) : "No count"}</span></span>
     </button>;
   }
 
@@ -76,11 +83,16 @@ export default function CityPage() {
       <div><h1 className="t">Tonight in Delhi</h1><p className="sub">Shelter reporting for the night of {dayName(city.last_night)}. Confirm space with the shelter before travelling.</p></div>
       <Link to="/new" className="btn btn-primary"><Icon name="plus" />Start a referral</Link>
     </header>
+    {error && <p className="errbox" role="status">Refresh failed. Showing the previously loaded historical report. <button type="button" className="link" onClick={reload}>Retry</button></p>}
     <div className="city-metrics">
-      <Metric label="Historical occupancy" value={s.reporting_capacity ? `${occupancy}%` : "Unknown"} proportion={occupancy} text={`${s.occupied.toLocaleString("en-IN")} people across ${s.reporting_capacity.toLocaleString("en-IN")} places in reporting shelters`} />
-      <Metric label="Shelter reporting" value={`${reportCoverage}%`} proportion={reportCoverage} text={`${s.reporting} of ${s.shelters} shelters reported`} />
-      <Metric label="Capacity coverage" value={`${capacityCoverage}%`} proportion={capacityCoverage} text={`${(s.capacity - s.reporting_capacity).toLocaleString("en-IN")} listed places have unknown occupancy`} />
+      <Metric label="Historical occupancy" value={s.reporting_capacity ? `${occupancy}%` : "Unknown"} proportion={occupancy} text={`${comparableOccupied.toLocaleString("en-IN")} occupants across ${s.reporting_capacity.toLocaleString("en-IN")} listed places at ${s.comparable_reporting ?? comparable.length} shelters with counts and positive capacity`} />
+      <Metric label="Shelter reporting" value={s.shelters ? `${reportCoverage}%` : "Unknown"} proportion={reportCoverage} text={`${s.reporting} of ${s.shelters} shelters have counts · ${s.occupied.toLocaleString("en-IN")} occupants reported`} />
+      <Metric label="Capacity coverage" value={s.capacity ? `${capacityCoverage}%` : "Unknown"} proportion={capacityCoverage} text={`${s.reporting_capacity.toLocaleString("en-IN")} of ${s.capacity.toLocaleString("en-IN")} known listed places represented`} />
     </div>
+    {(s.occupied > comparableOccupied || !!s.uncertain_reporting) && <p className="small muted">
+      {s.occupied > comparableOccupied && `${(s.occupied - comparableOccupied).toLocaleString("en-IN")} reported occupants have no usable listed capacity for comparison. `}
+      {!!s.uncertain_reporting && `${s.uncertain_reporting} shelter counts have an unverified filing time.`}
+    </p>}
     <div className="city-grid" style={view === "list" ? { gridTemplateColumns: "minmax(0,1fr)" } : undefined}>
       {view === "map" && <section className="city-map" aria-label="Shelter map">
         <MapView dots={dots} onDot={onMapDot} label="Map of Delhi night shelters coloured by their latest report" fit={false} />
@@ -107,13 +119,17 @@ export default function CityPage() {
     </div>
     <div className="city-bottom">
       <section className="card stat"><h2 className="sec">Reporting gaps and pressure</h2>
-        <div className="li"><strong className="big" style={{color:"var(--over)"}}>{s.over_capacity_last_night}</strong><span>shelters reported over capacity</span></div>
+        <div className="li"><strong className="big" style={{color:"var(--over)"}}>{s.comparable_occupied === undefined ? comparable.filter(m => m.last_night_count! > m.capacity!).length : s.over_capacity_last_night}</strong><span>shelters with counts over listed capacity</span></div>
         <div className="li"><strong className="big">{s.silent_all_week}</strong><span>shelters with no count in seven nights</span></div>
         <p>Missing reports represent unknown occupancy.</p>
       </section>
       <section className="card stat"><h2 className="sec">Occupancy by shelter type</h2>
-        {s.by_type.map(t => <div className="trow" key={t.type}><span>{typeName[t.type]}</span><span className="track"><span style={{width:`${Math.min(100,pct(t.occupied,t.reporting_capacity))}%`}} /></span><b>{t.reporting ? `${pct(t.occupied,t.reporting_capacity)}%` : "Unknown"}</b></div>)}
-        <p>Reporting shelters only.</p>
+        {s.by_type.map(t => {
+          const occupants = t.comparable_occupied ?? comparable.filter(m => m.type === t.type).reduce((sum, m) => sum + m.last_night_count!, 0);
+          const value = pct(occupants, t.reporting_capacity);
+          return <div className="trow" key={t.type}><span>{typeName[t.type]}</span><span className="track" aria-hidden="true"><span style={{width:`${Math.min(100,value)}%`}} /></span><b>{t.reporting_capacity ? `${value}%` : "Unknown"}</b></div>;
+        })}
+        <p>Shelters with numerical counts and positive listed capacity.</p>
       </section>
     </div>
     <section className="city-source small">
@@ -127,7 +143,7 @@ export default function CityPage() {
   </div>;
 }
 
-function ShelterPanel({ code, onClose }: { code: string; onClose: () => void }) {
+export function ShelterPanel({ code, onClose }: { code: string; onClose: () => void }) {
   const [d, setD] = useState<ShelterDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -139,25 +155,26 @@ function ShelterPanel({ code, onClose }: { code: string; onClose: () => void }) 
     api.shelter(code).then(x => live && setD(x), (e: Error) => live && setErr(e.message));
     return () => { live = false; };
   }, [code]);
-  const max = d ? Math.max(1, d.shelter.capacity, ...d.shelter.nights.map(n => n.count ?? 0)) : 1;
+  const capacity = Math.max(0, d?.shelter.capacity ?? 0);
+  const max = Math.max(1, capacity, ...(d?.shelter.nights.map(n => n.count ?? 0) ?? []));
+  const latest = d?.shelter.nights.filter(n => n.count !== null).at(-1);
   return <section className="shelter-detail" aria-labelledby="sh-h" onKeyDown={e => {if (e.key === "Escape") onClose();}}>
     <div className="row" style={{justifyContent:"space-between"}}><span className="small muted">Shelter {code}</span><button className="btn btn-quiet btn-sm" onClick={onClose}><Icon name="x" /> Close</button></div>
     <h2 id="sh-h" ref={title} tabIndex={-1}>{d ? shortName(d.shelter.name) : `Shelter ${code}`}</h2>
     {err && <p className="errbox">{err}</p>}
     {!d && !err && <Loading label="Loading shelter details…" />}
     {d && <>
-      <p className="sub">{typeName[d.shelter.type]} · {d.shelter.capacity} listed places · Code {code}</p>
-      <div style={{margin:"12px 0"}}>{d.last.count !== null ? <Evidence tier={d.last.night === d.last_night ? "A" : "B"} over={d.last.count > d.shelter.capacity} /> : <Evidence tier="C" />}</div>
-      <p>{d.last.count !== null ? `${d.last.count} of ${d.shelter.capacity} places used on ${dayName(d.last.night!)}.` : "No count filed this week. Occupancy is unknown."}</p>
-      {d.last.reported_at && <p className="small muted">Filed {dateTime(d.last.reported_at)}</p>}
-      <h3 className="sec" style={{marginTop:20}}>Seven-night history</h3>
+      <p className="sub">{typeName[d.shelter.type]} · {capacity ? `${capacity} listed places` : d.shelter.capacity === 0 ? "Listed capacity is zero" : "Listed capacity unknown"} · Code {code}</p>
+      <p>{latest ? `${latest.count} occupants recorded on ${dayName(latest.night)}${capacity ? ` against ${capacity} listed places` : ""}.` : "No count in this observation window. Occupancy is unknown."}</p>
+      {latest && <p className="small muted">{latest.reported_at ? `Filed ${dateTime(latest.reported_at)}` : "Filing time unverified."}</p>}
+      <h3 className="sec" style={{marginTop:20}}>Shelter reporting history</h3>
       <div className="chart" aria-hidden="true">
-        <div className="capacity-line" style={{bottom:`${d.shelter.capacity / max * 100}%`}} />
-        {d.shelter.nights.map(n => <div className="bar" key={n.night}>{n.count === null ? <i className="na" /> : <i className={n.count > d.shelter.capacity ? "hot" : ""} style={{height:`${n.count/max*100}%`}}><span>{n.count}</span></i>}</div>)}
+        {capacity > 0 && <div className="capacity-line" style={{bottom:`${capacity / max * 100}%`}} />}
+        {d.shelter.nights.map(n => <div className="bar" key={n.night}>{n.count === null ? <i className="na" /> : <i className={!n.reported_at ? "uncertain" : capacity > 0 && n.count > capacity ? "hot" : ""} style={{height:`max(3px, ${n.count/max*100}%)`}}><span>{n.count}{!n.reported_at && "*"}</span></i>}</div>)}
       </div>
       <div className="row small muted" style={{justifyContent:"space-between"}}>{d.shelter.nights.map(n => <span key={n.night}>{dayName(n.night).split(" ")[0]}</span>)}</div>
-      <p className="small muted">Dashed line: listed capacity ({d.shelter.capacity}). Hatched bars: no report.</p>
-      <details style={{marginTop:12}}><summary className="link">View report data</summary><table className="detail-table"><caption className="sr-only">Seven-night occupancy and filing times</caption><thead><tr><th>Night</th><th>Count</th><th>Filed</th></tr></thead><tbody>{d.shelter.nights.map(n => <tr key={n.night}><td>{dayName(n.night)}</td><td>{n.count ?? "No report"}</td><td>{n.reported_at ? dateTime(n.reported_at) : "—"}</td></tr>)}</tbody></table></details>
+      <p className="small muted">{capacity > 0 && `The dashed line marks ${capacity} listed places. `}Hatched bars indicate missing counts. {d.shelter.nights.some(n => n.count !== null && !n.reported_at) && "* Filing time unverified."}</p>
+      <details style={{marginTop:12}}><summary className="link">View report data</summary><table className="detail-table"><caption className="sr-only">Shelter counts and filing times</caption><thead><tr><th>Night</th><th>Count</th><th>Filed</th></tr></thead><tbody>{d.shelter.nights.map(n => <tr key={n.night}><td>{dayName(n.night)}</td><td>{n.count ?? "No report"}</td><td>{n.reported_at ? dateTime(n.reported_at) : n.count === null ? "—" : "Unverified"}</td></tr>)}</tbody></table></details>
       <h3 className="sec" style={{marginTop:20}}>Location and suitability</h3>
       <p className="small">{d.shelter.lat === null ? "No usable coordinates on file." : d.shelter.coord_source === "geocoded" ? "Approximate address-derived map location." : "Coordinates supplied in the shelter record."}</p>
       <p className="small muted">DUSIB listing labels: {Object.entries(d.shelter.labels ?? {}).filter(([,v])=>v).map(([k])=>k.replaceAll("_"," ")).join(", ") || "None recorded"}. Suitability and step-free access require confirmation where unknown.</p>

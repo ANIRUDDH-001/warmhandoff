@@ -27,6 +27,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from . import auth
+from .domain.history import DELHI, city_summary, filing_time, last_report, night_json, snapshot_facts, timestamp, window
 from .domain.ranking import Decision, NightCount, ShelterFacts, StraightLineRouter, decide
 from .domain.suitability import Category, Person
 from .referrals import DECLINE_REASONS, MAX_PLACES, Busy, Confirmation, Conflict, NotFound, Replay, Store, _dump, request_hash
@@ -34,7 +35,6 @@ from .referrals import DECLINE_REASONS, MAX_PLACES, Busy, Confirmation, Conflict
 log = logging.getLogger()
 log.setLevel(logging.INFO)
 
-DELHI = (28.35, 28.95, 76.80, 77.40)
 MAX_PEOPLE = 8
 NEEDS = ("wheelchair", "deaddiction", "unwell")
 POLICY_VERSION = "2026-12-18.p1"  # D-40 ranking and D-44/D-45 suitability, bounded search lineage
@@ -188,12 +188,14 @@ def router():
 # ---------- snapshot views ----------
 
 
-def _facts(s: dict) -> ShelterFacts:
+def _facts(s: dict, cutoff: datetime | None) -> ShelterFacts:
+    nights = []
+    for n in s["nights"]:
+        observed = datetime.fromisoformat(n["night"]).date()
+        nights.append(NightCount(observed, n["count"], filing_time(n.get("reported_at"), observed, cutoff)))
     return ShelterFacts(
         s["code"], s["name"], s["type"], s["capacity"], s["lat"], s["lng"],
-        tuple(NightCount(datetime.fromisoformat(n["night"]).date(), n["count"],
-                         datetime.fromisoformat(n["reported_at"]) if n["reported_at"] else None)
-              for n in s["nights"]),
+        tuple(nights),
     )
 
 
@@ -202,32 +204,34 @@ def _meta(snap: dict) -> dict:
             "fetched_at": snap["fetched_at"], "last_night": snap["last_night"], "source": snap["source"]}
 
 
-def _last(s: dict) -> dict:
-    known = [n for n in s["nights"] if n["count"] is not None and n["reported_at"]]
-    if not known:
-        return {"count": None, "night": None, "reported_at": None}
-    n = known[-1]
-    return {"count": n["count"], "night": n["night"], "reported_at": n["reported_at"]}
-
-
 def city(now: float) -> dict:
     snap = current_snapshot(now)
+    days = window(snap)
+    facts = snapshot_facts(snap, days)
+    rows = {s["code"]: s for s in snap["shelters"]}
     return {
-        **_meta(snap), "summary": snap["summary"], "ingest": ingest_status(),
+        **_meta(snap), "summary": city_summary(facts, days), "ingest": ingest_status(),
         "shelters": [{
-            "code": s["code"], "name": s["name"], "type": s["type"], "capacity": s["capacity"],
-            "lat": s["lat"], "lng": s["lng"], "labels": s["labels"], "last": _last(s),
-            "last_night_count": next((n["count"] for n in s["nights"] if n["night"] == snap["last_night"]), None),
-        } for s in snap["shelters"]],
+            "code": s.code, "name": s.name, "type": s.shelter_type, "capacity": s.capacity,
+            "lat": s.lat, "lng": s.lng, "labels": rows[s.code]["labels"], "last": last_report(s),
+            "last_night_count": s.nights[-1].count if days else None,
+            "last_night_reported_at": night_json(s.nights[-1])["reported_at"] if days else None,
+            "observed_nights": sum(n.count is not None for n in s.nights),
+        } for s in facts],
     }
 
 
 def shelter(code: str, now: float) -> dict:
     snap = current_snapshot(now)
-    s = next((x for x in snap["shelters"] if x["code"] == code), None)
-    if not s:
+    rows = [x for x in snap["shelters"] if x["code"] == code]
+    if not rows:
         raise ApiError(404, "not_found", "No shelter with that code.")
-    return {**_meta(snap), "shelter": {k: v for k, v in s.items() if k != "nsid"}, "last": _last(s)}
+    facts, = snapshot_facts({**snap, "shelters": rows}, window(snap))
+    return {**_meta(snap), "shelter": {
+        "code": facts.code, "name": facts.name, "type": facts.shelter_type, "capacity": facts.capacity,
+        "lat": facts.lat, "lng": facts.lng, "coord_source": rows[0]["coord_source"],
+        "labels": rows[0]["labels"], "nights": [night_json(n) for n in facts.nights],
+    }, "last": last_report(facts)}
 
 
 # ---------- intake ----------
@@ -291,7 +295,8 @@ def options(ws: str, body: dict, now: float) -> dict:
     snap = current_snapshot(now)
     pickup = (intake["pickup"]["lat"], intake["pickup"]["lng"])
     excluded, exclusion_start = _already_asked(ws, body.get("after_referral"), snap, now, intake)
-    d = decide([_facts(s) for s in snap["shelters"]], group_of(intake), pickup,
+    cutoff = timestamp(snap["fetched_at"])
+    d = decide([_facts(s, cutoff) for s in snap["shelters"]], group_of(intake), pickup,
                datetime.fromtimestamp(now, timezone.utc), router=router(), excluded_codes=frozenset(excluded))
     out = decision_json(d)
     if excluded:
