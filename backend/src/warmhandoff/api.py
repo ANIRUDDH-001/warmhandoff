@@ -25,7 +25,7 @@ from typing import Any
 from . import auth
 from .domain.ranking import Decision, NightCount, ShelterFacts, StraightLineRouter, decide
 from .domain.suitability import Category, Person
-from .referrals import Conflict, NotFound, Replay, Store
+from .referrals import DECLINE_REASONS, MAX_PLACES, Busy, Confirmation, Conflict, NotFound, Replay, Store, request_hash
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -33,6 +33,8 @@ log.setLevel(logging.INFO)
 DELHI = (28.35, 28.95, 76.80, 77.40)
 MAX_PEOPLE = 8
 NEEDS = ("wheelchair", "deaddiction", "unwell")
+POLICY_VERSION = "2026-12-18.p0"  # ranking D-40 unchanged; suitability D-43 (de-addiction), D-44 (wheelchair)
+LEGACY_REASONS = {v: k for k, v in DECLINE_REASONS.items()} | {"Doesn't suit this group": "cannot_take_group"}
 TRI = ("yes", "no", "unknown")
 
 
@@ -90,21 +92,26 @@ def store() -> Store:
     return Store(client("dynamodb"), os.environ["TABLE"], schedule=schedule_expiry)
 
 
-def schedule_expiry(ws: str, rid: str, at: int) -> None:
+def schedule_expiry(ws: str, rid: str, at: int, seq: int = 1) -> None:
     """One-time backstop schedule; deletes itself after it runs (minute precision)."""
     if not os.environ.get("EXPIRY_ARN"):
         return
     fire = datetime.fromtimestamp((at // 60 + 1) * 60, timezone.utc)
-    client("scheduler").create_schedule(
-        Name=f"wh-{rid}-{at}"[:64],
-        GroupName=os.environ.get("SCHEDULE_GROUP", "default"),
-        ScheduleExpression=f"at({fire.strftime('%Y-%m-%dT%H:%M:%S')})",
-        ScheduleExpressionTimezone="UTC",
-        FlexibleTimeWindow={"Mode": "OFF"},
-        ActionAfterCompletion="DELETE",
-        Target={"Arn": os.environ["EXPIRY_ARN"], "RoleArn": os.environ["SCHEDULER_ROLE_ARN"],
-                "Input": json.dumps({"ws": ws, "rid": rid}), "RetryPolicy": {"MaximumRetryAttempts": 2}},
-    )
+    sch = client("scheduler")
+    try:
+        sch.create_schedule(
+            Name=f"wh-{rid}-{seq}-{at}"[:64],
+            GroupName=os.environ.get("SCHEDULE_GROUP", "default"),
+            ScheduleExpression=f"at({fire.strftime('%Y-%m-%dT%H:%M:%S')})",
+            ScheduleExpressionTimezone="UTC",
+            FlexibleTimeWindow={"Mode": "OFF"},
+            ActionAfterCompletion="DELETE",
+            Target={"Arn": os.environ["EXPIRY_ARN"], "RoleArn": os.environ["SCHEDULER_ROLE_ARN"],
+                    "Input": json.dumps({"ws": ws, "rid": rid, "attempt_seq": seq, "at": at}),
+                    "RetryPolicy": {"MaximumRetryAttempts": 2}},
+        )
+    except sch.exceptions.ConflictException:
+        pass  # the same deadline is already scheduled (retry of the same action)
 
 
 class LocationRouter:
@@ -179,7 +186,18 @@ def shelter(code: str, now: float) -> dict:
 # ---------- intake ----------
 
 
+def _only(body: dict, allowed: set[str], where: str = "request") -> None:
+    extra = sorted(set(body) - allowed)
+    if extra:
+        raise ApiError(400, "unexpected_field", f"Unexpected field in {where}: {extra[0][:40]}")
+
+
+def _int(v: Any) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
 def parse_intake(body: dict) -> dict:
+    _only(body, {"people", "pickup", "note", "after_referral"})
     people = body.get("people")
     if not isinstance(people, list) or not 1 <= len(people) <= MAX_PEOPLE:
         raise ApiError(400, "invalid_people", f"Add between 1 and {MAX_PEOPLE} people.")
@@ -188,7 +206,11 @@ def parse_intake(body: dict) -> dict:
     for p in people:
         if not isinstance(p, dict) or p.get("category") not in cats:
             raise ApiError(400, "invalid_person", "Each person needs a category (or 'not disclosed').")
+        _only(p, {"category", "needs"}, "person")
         needs = p.get("needs") or {}
+        if not isinstance(needs, dict):
+            raise ApiError(400, "invalid_need", "needs must be an object.")
+        _only(needs, set(NEEDS), "needs")
         cp = {"category": p["category"]}
         for n in NEEDS:
             v = needs.get(n, "unknown")
@@ -197,6 +219,8 @@ def parse_intake(body: dict) -> dict:
             cp[n] = v
         clean_people.append(cp)
     pick = body.get("pickup") or {}
+    if not isinstance(pick, dict) or any(isinstance(pick.get(k), bool) for k in ("lat", "lng")):
+        raise ApiError(400, "invalid_pickup", "Choose a pickup point on the map.")
     try:
         lat, lng = float(pick["lat"]), float(pick["lng"])
     except (KeyError, TypeError, ValueError) as e:
@@ -219,17 +243,45 @@ def options(ws: str, body: dict, now: float) -> dict:
     intake = parse_intake(body)
     snap = current_snapshot(now)
     pickup = (intake["pickup"]["lat"], intake["pickup"]["lng"])
-    d = decide([_facts(s) for s in snap["shelters"]], group_of(intake), pickup,
+    excluded = _already_asked(ws, body.get("after_referral"), snap, now)
+    d = decide([_facts(s) for s in snap["shelters"] if s["code"] not in excluded], group_of(intake), pickup,
                datetime.fromtimestamp(now, timezone.utc), router=router())
     out = decision_json(d)
+    if excluded:
+        names = {s["code"]: s["name"] for s in snap["shelters"]}
+        out["set_aside"] = [{"code": c, "name": names.get(c, c), "reason": "Already asked for this group tonight"}
+                            for c in excluded] + out["set_aside"]
+        out["set_aside_count"] += len(excluded)
+        out["notes"].append("Shelters already asked in your last referral are left out until DUSIB publishes a newer report.")
     approx = {s["code"] for s in snap["shelters"] if s.get("coord_source") == "geocoded"}
     for o in out["options"]:
         o["approx_location"] = o["code"] in approx
     unknown_needs = sorted({n for p in intake["people"] for n in NEEDS if p[n] == "unknown"})
     if "wheelchair" in unknown_needs:
         out["notes"].append("Ask whether anyone needs step-free access before you call.")
-    saved = store().save_decision(ws, intake, [referral_option(o) for o in out["options"]], out["outcome"], now)
+    receipt = {"policy_version": POLICY_VERSION, "snapshot_id": snap["snapshot_id"],
+               "page_generated_at": snap["page_generated_at"], "fetched_at": snap["fetched_at"],
+               "latest_night": out["latest_night"], "decision_time": out["decision_time"], "routing": out["routing"],
+               "outcome": out["outcome"], "candidates": [o["code"] for o in out["options"]],
+               "unverified_nearby": [a["code"] for a in out["unverified_nearby"]], "excluded": sorted(excluded),
+               "notes": out["notes"]}
+    saved = store().save_decision(ws, intake, [referral_option(o) for o in out["options"]], out["outcome"], now,
+                                  receipt=receipt)
+    out["policy_version"] = POLICY_VERSION
     return {**_meta(snap), "intake": intake, "decision_id": saved["id"], "decision_expires_at": saved["expires_at"], **out}
+
+
+def _already_asked(ws: str, rid: Any, snap: dict, now: float) -> list[str]:
+    """Shelters tried in the volunteer's previous referral, left out of a new search while no newer DUSIB
+    report exists (so the volunteer is not sent straight back to shelters that just declined or didn't reply)."""
+    if rid is None:
+        return []
+    if not isinstance(rid, str) or not re.fullmatch(r"ref_[\w-]{6,20}", rid):
+        raise ApiError(400, "invalid_referral", "after_referral must be a referral id.")
+    r = store().get(ws, rid, now, with_events=False)  # NotFound -> 404; workspace-scoped
+    if (r.get("receipt") or {}).get("latest_night") not in (None, snap["last_night"]):
+        return []  # newer evidence: everyone is back in
+    return [c for c in r.get("tried", [r["current"]["code"]])]
 
 
 def referral_option(o: dict) -> dict:
@@ -237,8 +289,13 @@ def referral_option(o: dict) -> dict:
     unknown = [c["reason"] for c in o["suitability"]["checks"] if c["verdict"] == "unknown"]
     return {"code": o["code"], "name": o["name"], "lat": o["lat"], "lng": o["lng"],
             "eta_s": o["travel"]["seconds"], "travel_source": o["travel"]["source"],
-            "evidence_tier": o["evidence"]["tier"], "suitability": o["suitability"]["verdict"],
+            "evidence_tier": o["evidence"]["tier"], "evidence_group": o["evidence_group"],
+            "had_room": o["evidence"]["had_room"], "last_count": o["evidence"]["last_count"],
+            "last_night": o["evidence"]["last_night"], "last_reported_at": o["evidence"]["last_reported_at"],
+            "capacity": o["capacity"], "suitability": o["suitability"]["verdict"],
+            "checks": o["suitability"]["checks"],
             "needs_confirmation": o["suitability"]["verdict"] == "unknown", "to_confirm": unknown,
+            "needs_capacity_confirmation": o["evidence_group"] != 0,
             "approx_location": o["approx_location"]}
 
 
@@ -259,7 +316,8 @@ def decision_json(d: Decision) -> dict:
             "suitability": {"verdict": o.suitability.verdict.value,
                             "checks": [{"subject": c.subject, "verdict": c.verdict.value, "reason": c.reason}
                                        for c in o.suitability.checks]},
-            "evidence": ev(o.evidence),
+            "evidence": ev(o.evidence), "evidence_group": o.evidence_group,
+            "needs_capacity_confirmation": o.evidence_group != 0,
             "travel": {"meters": round(o.leg.meters), "seconds": round(o.leg.seconds), "source": o.leg.source},
         } for o in d.options],
         "set_aside": [{"code": x.shelter.code, "name": x.shelter.name, "reason": x.reason} for x in d.set_aside[:40]],
@@ -287,21 +345,39 @@ def ref_view(r: dict, now: float) -> dict:
     return out
 
 
+def _confirmation(body: dict) -> Confirmation:
+    code = body.get("confirm_code")
+    if code is not None and (not isinstance(code, str) or not re.fullmatch(r"[0-9A-Za-z]{1,6}", code)):
+        raise ApiError(400, "invalid_confirmation", "confirm_code must be a shelter code.")
+    for k in ("confirmed_suitability", "confirmed_capacity"):
+        if k in body and not isinstance(body[k], bool):
+            raise ApiError(400, "invalid_confirmation", f"{k} must be true or false.")
+    return Confirmation(code, body.get("confirmed_suitability") is True, body.get("confirmed_capacity") is True)
+
+
 def create_referral(ws: str, body: dict, now: float, idem_key: str) -> dict:
-    """Create a referral from a recommendation this session received (never from client-sent options)."""
+    """Create a referral from a recommendation this session received (never from client-sent options).
+
+    Order matters: shape checks, then the idempotency lookup (same key + same request returns the original
+    referral even after the recommendation expired), then everything that changes with time."""
+    _only(body, {"decision_id", "choice", "confirmed_suitability", "confirmed_capacity", "confirm_code"})
     did = body.get("decision_id")
     if not isinstance(did, str) or not re.fullmatch(r"dec_[\w-]{6,20}", did):
         raise ApiError(400, "invalid_decision", "Send the decision_id from your search.")
     choice = body.get("choice", 0)
-    if not isinstance(choice, int) or isinstance(choice, bool):
+    if not _int(choice):
         raise ApiError(400, "invalid_choice", "choice must be an option index.")
+    conf = _confirmation(body)
+    req_hash = request_hash({"decision_id": did, "choice": choice, "confirm_code": conf.code,
+                             "suitability": conf.suitability, "capacity": conf.capacity})
     st = store()
+    st.idem_lookup(ws, idem_key, req_hash)
     d = st.load_decision(ws, did, now)
     if not d["options"]:
-        raise ApiError(409, "no_options", "This search found no shelter to request.")
-    confirmed = body.get("confirmed_suitability") is True
-    return ref_view(st.create(ws, d["intake"], d["options"], choice, now, idem_key=idem_key,
-                              confirmed=confirmed, decision_id=did), now)
+        raise ApiError(409, "no_options", "This search found no shelter to request. Search again or contact DUSIB.")
+    return ref_view(st.create(ws, d["intake"], d["options"], choice, now, idem_key=idem_key, req_hash=req_hash,
+                              confirm=conf, decision_id=did, receipt=d.get("receipt"),
+                              decision_created_at=d["created_at"]), now)
 
 
 # ---------- routing ----------
@@ -373,34 +449,51 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float) -> tuple
         if name == "get":
             return 200, ref_view(st.get(ws, p["rid"], now), now)
         if p["act"] == "fallback":
-            r = st.fallback(ws, p["rid"], now=now, confirmed=body.get("confirmed_suitability") is True)
+            _only(body, {"confirmed_suitability", "confirmed_capacity", "confirm_code"})
+            r = st.fallback(ws, p["rid"], now=now, confirm=_confirmation(body),
+                            current_night=current_snapshot(now)["last_night"])
         else:
+            _only(body, set())
             r = {"cancel": st.cancel, "extend": st.request_extension}[p["act"]](ws, p["rid"], now=now)
         return 200, ref_view(r, now)
 
     ws = _session(headers, "caretaker").workspace
     if name == "ct_list":
         refs = [ref_view(r, now) for r in st.list(ws, now)]
-        return 200, {"referrals": refs, "pools": st.pools(ws), "simulated": True, "server_time": int(now)}
+        return 200, {"referrals": refs, "pools": st.pools(ws, now), "simulated": True, "server_time": int(now),
+                     "decline_reasons": DECLINE_REASONS}
     if name == "ct_places":
-        free = body.get("free")
-        if not isinstance(free, int):
+        _only(body, {"free", "version"})
+        free, ver = body.get("free"), body.get("version")
+        if not _int(free):
             raise ApiError(400, "invalid_places", "free must be a whole number.")
-        ver = body.get("version")
-        if ver is not None and (not isinstance(ver, int) or isinstance(ver, bool)):
-            raise ApiError(400, "invalid_version", "version must be the pool version you were shown.")
-        return 200, {"pool": st.set_places(ws, p["code"], free, expected_version=ver, now=now), "simulated": True}
+        if not _int(ver) or ver < 0:
+            raise ApiError(400, "invalid_version", "Send the pool version you started editing from (0 if none).")
+        sh = next((x for x in current_snapshot(now)["shelters"] if x["code"] == p["code"]), None)
+        if sh is None:
+            raise ApiError(404, "not_found", "No shelter with that code.")
+        limit = sh["capacity"] if sh["capacity"] and sh["capacity"] > 0 else MAX_PLACES
+        return 200, {"pool": st.set_places(ws, p["code"], free, expected_version=ver, now=now, limit=limit),
+                     "simulated": True}
     rid, act = p["rid"], p["act"]
     if act == "confirm":
+        _only(body, {"hold_minutes"})
         minutes = body.get("hold_minutes", 30)
-        if not isinstance(minutes, int):
+        if not _int(minutes):
             raise ApiError(400, "invalid_minutes", "hold_minutes must be a whole number.")
         r = st.confirm(ws, rid, minutes, now)
     elif act == "decline":
-        r = st.decline(ws, rid, str(body.get("reason") or "No reason given"), now)
+        _only(body, {"reason"})
+        reason = body.get("reason")
+        reason = LEGACY_REASONS.get(reason, reason) if isinstance(reason, str) else None
+        if reason not in DECLINE_REASONS:
+            raise ApiError(400, "invalid_reason", "reason must be one of: " + ", ".join(DECLINE_REASONS))
+        r = st.decline(ws, rid, reason, now)
     elif act == "arrived":
+        _only(body, set())
         r = st.arrived(ws, rid, now)
     else:
+        _only(body, set())
         r = st.grant_extension(ws, rid, now)
     return 200, ref_view(r, now)
 
@@ -430,11 +523,22 @@ def handler(event, context):
     except ApiError as e:
         status, payload = e.status, {"error": {"code": e.code, "message": e.message}}
     except Conflict as e:
-        status, payload = 409, {"error": {"code": e.code, "message": str(e)}}
+        status, payload = 409, {"error": {"code": e.code, "message": str(e), **({"detail": e.detail} if e.detail else {})}}
+    except Busy as e:  # expected contention or throttling, not an application failure
+        status, payload = 503, {"error": {"code": "busy", "message": str(e)}}
+        log.warning(json.dumps({"route": re.sub(r"ref_[\w-]+", "ref_*", path), "event": "busy"}))
     except NotFound:
         status, payload = 404, {"error": {"code": "not_found", "message": "No such referral in this session."}}
     except Exception as e:  # noqa: BLE001
-        log.error(json.dumps({"route": path, "method": method, "error": type(e).__name__}))
+        from botocore.exceptions import ClientError
+
+        if isinstance(e, ClientError) and e.response.get("Error", {}).get("Code") in (
+                "ThrottlingException", "ProvisionedThroughputExceededException", "RequestLimitExceeded"):
+            status, payload = 503, {"error": {"code": "busy", "message": "The service is busy. Retry."}}
+            log.warning(json.dumps({"event": "throttled", "error": e.response["Error"]["Code"]}))
+        else:
+            log.error(json.dumps({"route": re.sub(r"ref_[\w-]+", "ref_*", path), "method": method,
+                                  "error": type(e).__name__}))
     log.info(json.dumps({"route": re.sub(r"ref_[\w-]+", "ref_*", path), "method": method, "status": status,
                          "ms": int((time.time() - now) * 1000)}))
     return {"statusCode": status, "headers": {"content-type": "application/json", "cache-control": "no-store"},
@@ -442,7 +546,13 @@ def handler(event, context):
 
 
 def expiry_handler(event, context):
-    """EventBridge Scheduler backstop target."""
+    """EventBridge Scheduler target: a one-time expiry event, or the 5-minute reconciler ({"reconcile": true})."""
     st = store()
-    r = st.expire_due(str(event.get("ws", "")), str(event.get("rid", "")))
+    if (event or {}).get("reconcile"):
+        out = st.reconcile()
+        log.info(json.dumps({"event": "reconcile", **out}))
+        return out
+    seq = event.get("attempt_seq")
+    r = st.expire_due(str(event.get("ws", "")), str(event.get("rid", "")),
+                      attempt_seq=seq if _int(seq) else None)
     return {"state": r["state"] if r else None}

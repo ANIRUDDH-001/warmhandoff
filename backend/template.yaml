@@ -157,6 +157,13 @@ Resources:
       LoggingConfig: { LogGroup: !Ref ExpiryLogs }
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
+      Events:
+        Reconcile:  # recovery layer for lost or never-created one-time schedules (P0-F); bounded query on DUE markers
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(5 minutes)
+            Input: '{"reconcile": true}'
+            RetryPolicy: { MaximumRetryAttempts: 2 }
 
   IngestFunction:
     Type: AWS::Serverless::Function

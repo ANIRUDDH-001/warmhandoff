@@ -142,6 +142,14 @@ def test_intake_validation(env, bad):
 # ---------- referral through the API ----------
 
 
+def _ok(d, i=0):
+    """A create body that states every confirmation option i needs (simulated: no shelter is contacted)."""
+    o = d["options"][i]
+    return {"decision_id": d["decision_id"], "choice": i, "confirm_code": o["code"],
+            "confirmed_suitability": o["suitability"]["verdict"] == "unknown",
+            "confirmed_capacity": o["needs_capacity_confirmation"]}
+
+
 def _search(env, tok, intake=INTAKE):
     code, d = call(env, "POST", "/options", intake, tok)
     assert code == 200, d
@@ -153,7 +161,7 @@ def test_referral_flow_with_idempotency_and_isolation(env):
     tok = _session(env)
     d = _search(env, tok)
     assert d["decision_id"].startswith("dec_")
-    body = {"decision_id": d["decision_id"], "choice": 0, "confirmed_suitability": True}
+    body = _ok(d)
     code, r1 = call(env, "POST", "/referrals", body, tok, {"Idempotency-Key": "abc12345"})
     assert code == 201 and r1["state"] == "REQUESTED" and r1["seconds_left"] > 0
     assert r1["current"]["code"] == d["options"][0]["code"]
@@ -172,8 +180,13 @@ def test_referral_flow_with_idempotency_and_isolation(env):
     code, _ = call(env, "POST", f"/caretaker/referrals/{r1['id']}/confirm", {}, tok)
     assert code == 401  # volunteer cannot act as caretaker
     code, err = call(env, "POST", f"/caretaker/referrals/{r1['id']}/confirm", {}, ctok)
-    assert code == 409 and "free places" in err["error"]["message"]
-    call(env, "PUT", f"/caretaker/places/{r1['current']['code']}", {"free": 2}, ctok)
+    assert code == 409 and err["error"]["code"] == "no_pool"
+    code, p = call(env, "PUT", f"/caretaker/places/{r1['current']['code']}", {"free": 2}, ctok)
+    assert code == 400 and p["error"]["code"] == "invalid_version"  # the version is mandatory
+    code, p = call(env, "PUT", f"/caretaker/places/{r1['current']['code']}", {"free": 2, "version": 0}, ctok)
+    assert code == 200 and p["pool"]["version"] == 1
+    code, p = call(env, "PUT", f"/caretaker/places/{r1['current']['code']}", {"free": 3, "version": 0}, ctok)
+    assert code == 409 and p["error"]["code"] == "pool_changed" and p["error"]["detail"]["pool"]["version"] == 1
     code, held = call(env, "POST", f"/caretaker/referrals/{r1['id']}/confirm", {"hold_minutes": 30}, ctok)
     assert code == 200 and held["state"] == "HELD", held
     assert "arrival_after_hold" in held
@@ -187,17 +200,19 @@ def test_referral_needs_a_server_decision(env):
     tok = _session(env)
     forged = {"intake": INTAKE, "options": [{"code": "018", "evidence_tier": "A", "suitability": "yes"}], "choice": 0}
     code, body = call(env, "POST", "/referrals", forged, tok, {"Idempotency-Key": "forge0001"})
-    assert code == 400 and body["error"]["code"] == "invalid_decision"
+    assert code == 400 and body["error"]["code"] in ("invalid_decision", "unexpected_field")
     code, body = call(env, "POST", "/referrals", {"decision_id": "dec_doesnotexist"}, tok, {"Idempotency-Key": "forge0002"})
     assert code == 409 and body["error"]["code"] == "decision_unknown"
     d = _search(env, tok)
     other = _session(env)
-    code, body = call(env, "POST", "/referrals", {"decision_id": d["decision_id"], "confirmed_suitability": True},
-                      other, {"Idempotency-Key": "forge0003"})
+    code, body = call(env, "POST", "/referrals", _ok(d), other, {"Idempotency-Key": "forge0003"})
     assert code == 409 and body["error"]["code"] == "decision_unknown"  # another workspace's decision
-    code, body = call(env, "POST", "/referrals", {"decision_id": d["decision_id"], "choice": 9,
-                                                  "confirmed_suitability": True}, tok, {"Idempotency-Key": "forge0004"})
-    assert code == 409
+    code, body = call(env, "POST", "/referrals", {**_ok(d), "choice": 9}, tok, {"Idempotency-Key": "forge0004"})
+    assert code == 409 and body["error"]["code"] == "invalid_choice"
+    code, body = call(env, "POST", "/referrals", {**_ok(d), "choice": True}, tok, {"Idempotency-Key": "forge0005"})
+    assert code == 400 and body["error"]["code"] == "invalid_choice"  # a bool is not an index
+    code, body = call(env, "POST", "/referrals", {**_ok(d), "options": []}, tok, {"Idempotency-Key": "forge0006"})
+    assert code == 400 and body["error"]["code"] == "unexpected_field"
 
 
 def test_unknown_suitability_needs_group_confirmation(env):
@@ -206,12 +221,62 @@ def test_unknown_suitability_needs_group_confirmation(env):
     trans = {"people": [{"category": "transgender", "needs": {"wheelchair": "no"}}], "pickup": {"lat": 28.567, "lng": 77.21}}
     d = _search(env, tok, trans)
     i = next(i for i, o in enumerate(d["options"]) if o["suitability"]["verdict"] == "unknown")
-    body = {"decision_id": d["decision_id"], "choice": i}
+    body = {**_ok(d, i), "confirmed_suitability": False}
     code, err = call(env, "POST", "/referrals", body, tok, {"Idempotency-Key": "conf00001"})
     assert code == 409 and err["error"]["code"] == "confirm_suitability"
-    code, r = call(env, "POST", "/referrals", {**body, "confirmed_suitability": True}, tok, {"Idempotency-Key": "conf00002"})
-    assert code == 201 and r["current"]["suitability_confirmed"] is True
-    assert r["events"][0]["detail"]["suitability_confirmed"] is True
+    code, r = call(env, "POST", "/referrals", _ok(d, i), tok, {"Idempotency-Key": "conf00002"})
+    assert code == 201 and r["current"]["confirmation"]["suitability"] is True
+    assert r["current"]["confirmation"]["simulated"] is True and r["current"]["confirmation"]["code"] == d["options"][i]["code"]
+    assert r["events"][0]["detail"]["confirmation"]["suitability"] is True
+
+
+def test_same_key_with_a_changed_request_is_refused(env):
+    publish()
+    tok = _session(env)
+    d = _search(env, tok)
+    code, r = call(env, "POST", "/referrals", _ok(d), tok, {"Idempotency-Key": "mut000001"})
+    assert code == 201
+    code, err = call(env, "POST", "/referrals", {**_ok(d), "choice": 1}, tok, {"Idempotency-Key": "mut000001"})
+    assert code == 409 and err["error"]["code"] == "idempotency_conflict"
+    code, again = call(env, "POST", "/referrals", _ok(d), tok, {"Idempotency-Key": "mut000001"})
+    assert code == 200 and again["id"] == r["id"]
+
+
+def test_decision_receipt_is_stored_with_the_referral(env):
+    publish()
+    tok = _session(env)
+    d = _search(env, tok)
+    assert d["policy_version"]
+    code, r = call(env, "POST", "/referrals", _ok(d), tok, {"Idempotency-Key": "rcpt00001"})
+    from warmhandoff import auth
+
+    rec = env.store().get(auth.verify(tok, "volunteer").workspace, r["id"])["receipt"]
+    assert rec["policy_version"] == d["policy_version"] and rec["candidates"] == [o["code"] for o in d["options"]]
+    assert rec["snapshot_id"] and rec["latest_night"] == d["latest_night"] and rec["decision_time"]
+
+
+def test_decline_reason_must_be_listed(env):
+    publish()
+    tok = _session(env)
+    d = _search(env, tok)
+    _, r = call(env, "POST", "/referrals", _ok(d), tok, {"Idempotency-Key": "dcl000001"})
+    _, ct = call(env, "POST", "/sessions/caretaker", token=tok)
+    code, err = call(env, "POST", f"/caretaker/referrals/{r['id']}/decline", {"reason": "ring 98100 00000"}, ct["token"])
+    assert code == 400 and err["error"]["code"] == "invalid_reason"
+    code, out = call(env, "POST", f"/caretaker/referrals/{r['id']}/decline", {"reason": "Full tonight"}, ct["token"])
+    assert code == 200 and out["events"][-1]["detail"]["reason_code"] == "full"
+
+
+@pytest.mark.parametrize("bad", [
+    {"people": [{"category": "man", "needs": ["wheelchair"]}], "pickup": {"lat": 28.6, "lng": 77.2}},
+    {"people": [{"category": "man", "phone": "x"}], "pickup": {"lat": 28.6, "lng": 77.2}},
+    {"people": [{"category": "man"}], "pickup": {"lat": True, "lng": 77.2}},
+    {"people": [{"category": "man"}], "pickup": {"lat": 28.6, "lng": 77.2}, "name": "x"},
+])
+def test_intake_rejects_unexpected_shapes(env, bad):
+    publish()
+    code, body = call(env, "POST", "/options", bad, _session(env))
+    assert code == 400, body
 
 
 def test_missing_idempotency_key(env):
