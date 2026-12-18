@@ -42,6 +42,7 @@ const TABS = [
   { to: "/", label: "Tonight in Delhi", icon: "city", end: true },
   { to: "/new", label: "New referral", icon: "plus", end: false },
   { to: "/referrals", label: "My referrals", icon: "list", end: false },
+  { to: "/caretaker", label: "Shelter demo", icon: "sim", end: false },
 ];
 
 function Nav() {
@@ -65,7 +66,7 @@ function Nav() {
       <div className="navr">
         <SourceBadge />
         <button
-          className="badge sim desk-only"
+          className="badge sim demo-reset"
           title="Referrals, holds and caretaker replies in this workspace are a private demo. Click to start a fresh one."
           onClick={() => {
             if (confirm("Start a fresh demo workspace? Referrals in the current one will no longer be visible here.")) {
@@ -74,7 +75,7 @@ function Nav() {
             }
           }}
         >
-          Demo workspace{ws ? ` · ${ws.slice(3, 9)}` : ""}
+          <span className="desk-only">Demo workspace{ws ? ` · ${ws.slice(3, 9)}` : ""}</span><span className="mob-only">Demo</span>
         </button>
       </div>
     </header>
@@ -94,7 +95,7 @@ function SubBar() {
   const s = city.summary;
   return (
     <div className="sub-bar" role="status">
-      <span>Counts describe the night of <b>{dayName(city.last_night)}</b>, not tonight</span>
+      <span>Historical report · night of <b>{dayName(city.last_night)}</b></span>
       <span className="sep" />
       <span><b>{s.reporting}</b> of {s.shelters} shelters reported</span>
       <span className="sep" />

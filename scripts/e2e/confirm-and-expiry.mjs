@@ -13,6 +13,7 @@ const log = (m) => console.log(m);
   await page.goto(base + "/new");
   await page.getByRole("radio", { name: "Transgender person", exact: true }).first().click();
   await page.getByRole("button", { name: "AIIMS" }).click();
+    await page.getByLabel("Confirm approximate pickup area").check();
   await page.locator("button.btn-primary:visible", { hasText: "Find shelters" }).first().click();
   await page.waitForURL(/\/options/);
   await page.waitForTimeout(1200);
@@ -37,6 +38,7 @@ const log = (m) => console.log(m);
   await page.goto(base + "/new");
   await page.getByRole("radio", { name: "Man", exact: true }).first().click();
   await page.getByRole("button", { name: "Kashmere Gate ISBT" }).click();
+    await page.getByLabel("Confirm approximate pickup area").check();
   await page.locator("button.btn-primary:visible", { hasText: "Find shelters" }).first().click();
   await page.waitForURL(/\/options/);
   await page.evaluate(() => {

@@ -11,6 +11,7 @@ async function run(type, name, viewport, category) {
   await page.goto(base + "/new");
   await page.getByRole("radio", { name: category, exact: true }).first().click();
   await page.getByRole("button", { name: "Kashmere Gate ISBT" }).click();
+    await page.getByLabel("Confirm approximate pickup area").check();
   await page.locator("button.btn-primary:visible", { hasText: "Find shelters" }).first().click();
   await page.waitForURL(/\/options/, { timeout: 30000 });
   await page.waitForTimeout(1500);

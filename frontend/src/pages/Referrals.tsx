@@ -44,13 +44,13 @@ export default function ReferralsPage() {
     <div className="l-page">
       <div>
         <h1 className="t">My referrals</h1>
-        <p className="sub">Referrals in this browser's demo workspace. Other people can't see them.</p>
+        <p className="sub">Track your simulated requests, holds and completed handoffs.</p>
       </div>
       {err && list && <p className="warnbox" role="status">{err} Showing the last loaded referrals.</p>}
       {!list?.length ? (
         <div className="card">
           <Empty title="No referrals yet" action={<Link className="btn btn-primary" to="/new">Start a referral</Link>}>
-            When you request a place at a shelter, it shows up here with its live status.
+            When you request a place at a shelter, it shows up here with its simulated status.
           </Empty>
         </div>
       ) : (
@@ -58,7 +58,7 @@ export default function ReferralsPage() {
           {list.map((r) => (
             <Link key={r.id} to={`/referrals/${r.id}`} className="li" style={{ textDecoration: "none", color: "inherit", padding: "14px 0" }}>
               <span style={{ display: "grid", gap: 2, minWidth: 0 }}>
-                <b style={{ color: "var(--navy)", fontWeight: 600 }}>{shortName(r.current.name)}</b>
+                <b style={{ color: "var(--forest)", fontWeight: 600 }}>{shortName(r.current.name)}</b>
                 <span className="small muted">
                   {r.places === 1 ? "1 person" : `${r.places} people`} ({r.intake.people.map((p) => categoryName[p.category]).join(", ")}) · {dateTime(r.created_at)}
                 </span>

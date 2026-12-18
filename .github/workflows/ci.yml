@@ -44,3 +44,5 @@ jobs:
       - run: npm ci --prefix ../scripts/e2e
       - run: npx --prefix ../scripts/e2e playwright install --with-deps chromium
       - run: npm run smoke --prefix ../scripts/e2e
+        env:
+          PHASE2_AXE: "1"

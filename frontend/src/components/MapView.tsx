@@ -35,7 +35,7 @@ interface Props {
   zoom?: number;
 }
 
-const COLORS = { a: "#1d7a52", b: "#9a600e", c: "#6a4fb6", x: "#b42318" };
+const COLORS = { a: "#1d7a52", b: "#9a600e", c: "#5e625d", x: "#b42318" };
 
 export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumbered, label, fit = true, zoom = 10.3 }: Props) {
   const el = useRef<HTMLDivElement>(null);
@@ -85,11 +85,66 @@ export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumb
     }, 15000);
     m.once("remove", () => window.clearTimeout(watchdog));
     m.on("load", () => {
-      m.addSource("dots", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      m.addSource("dots", { type: "geojson", data: { type: "FeatureCollection", features: [] },
+        cluster: true, clusterRadius: 38, clusterMaxZoom: 14,
+        clusterProperties: {
+          reported: ["+", ["case", ["==", ["get", "kind"], "a"], 1, 0]],
+          over: ["+", ["case", ["==", ["get", "kind"], "x"], 1, 0]],
+          earlier: ["+", ["case", ["==", ["get", "kind"], "b"], 1, 0]],
+          missing: ["+", ["case", ["==", ["get", "kind"], "c"], 1, 0]],
+        },
+      });
+      const clusterMarkers = new Map<number, maplibregl.Marker>();
+      const updateClusters = () => {
+        const visible = new Set<number>();
+        for (const f of m.querySourceFeatures("dots")) {
+          if (!f.properties?.cluster || f.geometry.type !== "Point") continue;
+          const id = Number(f.properties.cluster_id);
+          visible.add(id);
+          if (clusterMarkers.has(id)) continue;
+          const counts = [f.properties.reported, f.properties.over, f.properties.earlier, f.properties.missing].map(Number);
+          const total = Number(f.properties.point_count);
+          const colors = [COLORS.a, COLORS.x, COLORS.b, COLORS.c];
+          let offset = 0;
+          const stops = counts.map((n, i) => {
+            const start = offset;
+            offset += n / total * 100;
+            return `${colors[i]} ${start}% ${offset}%`;
+          });
+          const el = document.createElement("button");
+          el.className = "map-cluster";
+          el.style.background = `conic-gradient(${stops.join(",")})`;
+          el.setAttribute("aria-label", `${total} shelters: ${counts[0]} within capacity, ${counts[1]} over, ${counts[2]} earlier, ${counts[3]} missing. Zoom in.`);
+          el.title = el.getAttribute("aria-label")!;
+          const count = document.createElement("span");
+          count.textContent = String(total);
+          el.append(count);
+          const center = f.geometry.coordinates as [number, number];
+          el.onclick = async event => {
+            event.stopPropagation();
+            const zoom = await (m.getSource("dots") as GeoJSONSource).getClusterExpansionZoom(id);
+            m.easeTo({center, zoom, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 300});
+          };
+          const marker = new maplibregl.Marker({element: el}).setLngLat(center).addTo(m);
+          clusterMarkers.set(id, marker);
+        }
+        for (const [id, marker] of clusterMarkers) {
+          if (!visible.has(id)) { marker.remove(); clusterMarkers.delete(id); }
+        }
+      };
+      m.on("moveend", updateClusters);
+      m.on("sourcedata", e => {
+        if (e.sourceId !== "dots" || !e.isSourceLoaded) return;
+        for (const marker of clusterMarkers.values()) marker.remove();
+        clusterMarkers.clear();
+        updateClusters();
+      });
+      m.once("remove", () => clusterMarkers.forEach(marker => marker.remove()));
       m.addLayer({
         id: "dots",
         type: "circle",
         source: "dots",
+        filter: ["!", ["has", "point_count"]],
         paint: {
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 4, 13, 8],
           "circle-color": ["match", ["get", "kind"], "a", COLORS.a, "b", "#ffffff", "c", "#ffffff", "x", COLORS.x, "#999"],
@@ -123,13 +178,13 @@ export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumb
       type: "FeatureCollection",
       features: (dots ?? []).map((d) => ({ type: "Feature", geometry: { type: "Point", coordinates: [d.lng, d.lat] }, properties: { id: d.id, kind: d.kind, label: d.label } })),
     });
-    if (dots?.length && !fitted.current) {
+    if (fit && dots?.length && !fitted.current) {
       fitted.current = true;
       const b = dots.reduce((acc, d) => acc.extend([d.lng, d.lat]), new maplibregl.LngLatBounds([dots[0].lng, dots[0].lat], [dots[0].lng, dots[0].lat]));
       m.resize();
       m.fitBounds(b, { padding: 30, duration: 0 });
     }
-  }, [ready, dots]);
+  }, [ready, dots, fit]);
 
   // numbered markers + pickup
   useEffect(() => {
@@ -169,11 +224,10 @@ export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumb
 
   if (failed) {
     return (
-      <div className="map" role="img" aria-label={`${label} (map unavailable)`}>
+      <div className="map map-unavailable" role="img" aria-label={`${label} (map unavailable)`}>
         <div className="state">
           <p>
-            <b>Map unavailable in this browser.</b> Map tiles were blocked or didn't arrive (privacy settings that hide the
-            page address can cause this). Every shelter is still in the list, and nothing else on this page needs the map.
+            <b>Map unavailable in this browser.</b> Map tiles could not load. Continue using the shelter list or a known pickup landmark.
           </p>
         </div>
       </div>

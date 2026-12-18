@@ -25,6 +25,7 @@ await page.unroute(/execute-api.*\/city/);
 await page.goto(base + "/new");
 await page.getByRole("radio", { name: "Man", exact: true }).first().click();
 await page.getByRole("button", { name: "AIIMS" }).click();
+await page.getByLabel("Confirm approximate pickup area").check();
 await page.locator("button.btn-primary:visible", { hasText: "Find shelters" }).first().click();
 await page.waitForURL(/\/options/);
 await page.waitForTimeout(1000);

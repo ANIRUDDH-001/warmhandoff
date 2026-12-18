@@ -5,6 +5,7 @@ import { Empty, ErrorState, Icon, Loading, SimTag } from "../components/ui";
 import { categoryName, clock, countdown, shortName } from "../format";
 import type { Pool, Referral } from "../types";
 import { usePolling } from "../polling";
+import { useCity } from "../App";
 
 const REASONS: [code: string, label: string][] = [
   ["full", "Full tonight"],
@@ -14,6 +15,7 @@ const REASONS: [code: string, label: string][] = [
 ];
 
 export default function CaretakerPage() {
+  const {city} = useCity();
   const [list, setList] = useState<Referral[] | null>(null);
   const [pools, setPools] = useState<Record<string, Pool>>({});
   const [err, setErr] = useState<string | null>(null);
@@ -25,7 +27,7 @@ export default function CaretakerPage() {
       try {
         const x = await api.caretaker.list(cursor, signal);
         if (!signal.aborted) {
-          setList(x.referrals.filter((r) => r.state === "REQUESTED" || r.state === "HELD"));
+          setList(x.referrals);
           setPools(Object.fromEntries((x.pools ?? []).map((p) => [p.code, p])));
           setNextCursor(x.next_cursor);
           setErr(null);
@@ -37,13 +39,14 @@ export default function CaretakerPage() {
       }
   }, hasWs, cursor);
 
+  const active = list?.filter(r => r.state === "REQUESTED" || r.state === "HELD") ?? [];
+  const closed = list?.filter(r => r.state !== "REQUESTED" && r.state !== "HELD") ?? [];
   return (
     <div className="l-page">
       <div className="ct-banner" role="note">
         <Icon name="sim" size={20} />
         <div>
-          <b>Simulated shelter view.</b> WarmHandoff has no authorised link to real caretakers yet, so in this demo you play the caretaker.
-          Your answers go through the same backend as a real reply (holds, place counts, timeouts and audit), and every one is marked as simulated.
+          <b>Simulated shelter view.</b> Manage fictional requests and places in your demo workspace. Every response is recorded as simulated.
         </div>
       </div>
       <div className="row" style={{ justifyContent: "space-between" }}>
@@ -53,14 +56,15 @@ export default function CaretakerPage() {
       {err && !list && <ErrorState message={err} onRetry={load} />}
       {err && list && <p className="warnbox" role="status">{err} Showing the last loaded requests and counts.</p>}
       {!list && !err && hasWs && <Loading label="Loading requests…" />}
-      {(!hasWs || (list && list.length === 0)) && (
+      {(!hasWs || (list && active.length === 0)) && (
         <div className="card">
           <Empty title="No open requests" action={<Link className="btn btn-quiet" to="/new">Make a referral first</Link>}>
             Requests from this browser's demo workspace appear here.
           </Empty>
         </div>
       )}
-      {list?.map((r) => <RequestCard key={r.id + r.version} r={r} pool={pools[r.current.code] ?? null} onChange={load} />)}
+      {active.map((r) => <RequestCard key={r.id + ":" + r.attempt} r={r} capacity={city?.shelters.find(s=>s.code===r.current.code)?.capacity} pool={pools[r.current.code] ?? null} onChange={load} />)}
+      {!!closed.length && <section className="card pad"><h2 className="sec">Completed requests</h2>{closed.map(r => <Link className="shelter-row" key={r.id} to={`/referrals/${r.id}`}><span><strong>{shortName(r.current.name)}</strong><small className="muted">{r.places} {r.places === 1 ? "person" : "people"} · simulated</small>{pools[r.current.code] && <small className="muted" style={{display:"block"}}>{pools[r.current.code].free} empty · {pools[r.current.code].held} held · {pools[r.current.code].available} unreserved</small>}</span><span className={`pill ${r.state}`}>{r.state === "ARRIVED" ? "Arrived" : r.state === "EXPIRED" ? "Expired" : r.state === "CANCELLED" ? "Cancelled" : "Declined"}</span></Link>)}</section>}
       <div className="row">
         {cursor && <button className="btn btn-quiet" onClick={() => setCursor(undefined)}>First page</button>}
         {nextCursor && <button className="btn btn-quiet" onClick={() => setCursor(nextCursor)}>Next page</button>}
@@ -69,7 +73,7 @@ export default function CaretakerPage() {
   );
 }
 
-function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; onChange: () => void }) {
+function RequestCard({ r, pool, capacity, onChange }: { r: Referral; pool: Pool | null; capacity?: number; onChange: () => void }) {
   const [draft, setDraft] = useState<string | null>(null); // null: show the server's number
   const [base, setBase] = useState<number | null>(null); // pool version when editing began
   const free = draft ?? String(pool ? pool.free : r.places);
@@ -115,9 +119,13 @@ function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; on
     run("places", async () => {
       try {
         await api.caretaker.places(r.current.code, n, base ?? (pool ? pool.version : 0));
-      } finally {
-        setDraft(null); // show what the server now says, whether or not the save went through
+              setDraft(null);
         setBase(null);
+      } catch (error) {
+        if (error instanceof ApiError && error.code === "pool_changed") {
+          setBase(null); // retain draft; retry against refreshed pool version
+        }
+        throw error;
       }
     });
   };
@@ -136,9 +144,15 @@ function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; on
       {r.intake.people.some((p) => p.wheelchair === "yes") && <p className="small">Someone uses a wheelchair or can't use stairs.</p>}
       {r.intake.people.some((p) => p.unwell === "yes") && <p className="small">Someone is unwell.</p>}
       {r.current.suitability_confirmed && (
-        <p className="small"><Icon name="check" size={13} /> The volunteer says they called and you confirmed this shelter takes everyone in the group.</p>
+        <p className="small"><Icon name="check" size={13} /> The volunteer recorded simulated suitability confirmation for this group.</p>
       )}
 
+      <dl className="pool-metrics">
+        <div><dt>Listed capacity</dt><dd>{capacity ?? "—"}</dd></div>
+        <div><dt>Empty (simulated)</dt><dd>{pool?.free ?? "—"}</dd></div>
+        <div><dt>Held</dt><dd>{pool?.held ?? "—"}</dd></div>
+        <div><dt>Unreserved</dt><dd>{pool?.available ?? "—"}</dd></div>
+      </dl>
       {r.state === "REQUESTED" && (
         <div className="stack" style={{ marginTop: 14 }}>
           <div className="row">
@@ -165,6 +179,7 @@ function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; on
               {busy === "confirm" ? "Holding…" : `Hold ${r.places} place${r.places === 1 ? "" : "s"}`}
             </button>
           </div>
+          {!enough && <p className="small muted">{pool ? "Not enough unreserved places to hold for this group." : "Save the empty-place count before holding places."}</p>}
           <div className="row">
             <span className="lbl">Or decline:</span>
             {REASONS.map(([reason, label]) => (
@@ -181,6 +196,7 @@ function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; on
             <button className="btn btn-quiet" disabled={!!busy || uncertain} onClick={() => run("extend", () => api.caretaker.act(r.id, "extend"))}>Give 15 more minutes</button>
           )}
           {r.extension === "granted" && <span className="small muted">Extension given</span>}
+          <Link className="btn btn-quiet" to={`/referrals/${r.id}`}>Open referral to release hold</Link>
         </div>
       )}
       {msg && <p className="errbox" role="alert" style={{ marginTop: 10 }}>{msg}</p>}

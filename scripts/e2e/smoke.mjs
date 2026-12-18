@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import axe from "axe-core";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const base = "http://127.0.0.1:4173";
@@ -14,8 +15,8 @@ const last = (s) => s.nights.findLast(n => n.count !== null && n.reported_at) ??
 const city = { ...meta, summary, ingest: null, shelters: shelters.map(s => ({ ...s, last: last(s), last_night_count: s.nights.at(-1).count })) };
 const selected = [shelters.find(s => s.code === "018"), shelters.find(s => s.code === "098")];
 
-const server = spawn(process.execPath, [root + "frontend/node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", "4173"], {
-  cwd: root + "frontend", env: { ...process.env, VITE_API_URL: base + "/api", VITE_MAP_KEY: "" }, stdio: "ignore",
+const server = spawn(process.execPath, [root + "frontend/node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], {
+  cwd: root + "frontend", env: { ...process.env, VITE_API_URL: base + "/api", VITE_MAP_KEY: "" }, stdio: "inherit",
 });
 
 async function ready() {
@@ -29,6 +30,16 @@ async function ready() {
 async function run(browser, viewport) {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
+  const checkScreen = async (name) => {
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, name + " overflows");
+    if (process.env.PHASE2_AXE) {
+      await page.evaluate(axe.source);
+      const findings = await page.evaluate(async () => (await axe.run({ runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] } })).violations.map(v => ({id:v.id, targets:v.nodes.map(n=>n.target)})));
+      console.log("Accessibility", viewport.width, name, JSON.stringify(findings));
+      assert.equal(findings.length,0,`Accessibility violations on ${name}`);
+    }
+    if (process.env.PHASE2_SCREENSHOTS) await page.screenshot({path: `${process.env.PHASE2_SCREENSHOTS}/fixture-${name}-${viewport.width}.png`,fullPage:true});
+  };
   let intake, referral, pool, activeRequests = 0, maxRequests = 0, createCount = 0, referralReads = 0;
   let failRead = false, putConflict = true, expireDecision = true, afterReferral, slowRead;
   const keys = new Set();
@@ -109,10 +120,16 @@ async function run(browser, viewport) {
         return await respond(referral);
       } finally { activeRequests--; }
     }
-    if (path.endsWith("/confirm")) emit("HELD", "held", { held_at: now, seconds_left: 1800, expires_at: now + 1800 });
+    if (path.endsWith("/confirm")) {
+      pool = {...pool, held:pool.held+referral.places, available:pool.available-referral.places, version:pool.version+1};
+      emit("HELD", "held", { held_at: now, seconds_left: 1800, expires_at: now + 1800 });
+    }
     else if (path.endsWith("/extend")) emit("HELD", path.startsWith("/caretaker") ? "extension_granted" : "extension_requested",
       { extension: path.startsWith("/caretaker") ? "granted" : "requested" });
-    else if (path.endsWith("/arrived")) emit("ARRIVED", "arrived", { seconds_left: undefined });
+    else if (path.endsWith("/arrived")) {
+      pool = {...pool, held:pool.held-referral.places, free:pool.free-referral.places, version:pool.version+1};
+      emit("ARRIVED", "arrived", { seconds_left: undefined });
+    }
     else if (path.endsWith("/decline")) emit("DECLINED", "declined", { seconds_left: undefined });
     else if (path.endsWith("/fallback")) emit("REQUESTED", "fallback", { attempt: 1, current: refOptions[1], seconds_left: 180 });
     else throw new Error(`Unhandled fixture request ${path}`);
@@ -123,14 +140,31 @@ async function run(browser, viewport) {
     await page.goto(base);
     await page.getByRole("heading", { name: "Tonight in Delhi" }).waitFor();
     await page.getByText(/Map unavailable in this browser/).waitFor();
+    await checkScreen("city-fallback");
+    await page.getByRole("button", { name: "List", exact:true }).click();
+    await page.getByLabel("Reporting status").selectOption("unlocated");
+    await page.getByText(/49 shelters ·/).waitFor();
+    await page.getByLabel("Reporting status").selectOption("all");
     await page.getByRole("textbox", { name: "Search shelters" }).fill("018");
     await page.getByRole("button", { name: /Community Hall.*Regharpura/ }).click();
-    await page.getByRole("heading", { name: "Shelter 018" }).waitFor();
+    await page.getByRole("heading", { name: /Community Hall.*Regharpura/ }).waitFor();
+    await page.getByText("View report data").click();
+    await page.getByRole("table", { name: "Seven-night occupancy and filing times" }).waitFor();
+    await checkScreen("shelter");
     await page.goto(base + "/new");
     await page.getByRole("radio", { name: "Woman", exact: true }).first().click();
+    await page.getByRole("textbox", { name: "Find a known landmark" }).fill("Kashmiri");
     await page.getByRole("button", { name: "Kashmere Gate ISBT" }).click();
+    await page.getByLabel("Confirm approximate pickup area").check();
+    await checkScreen("intake");
     await page.locator("button.btn-primary:visible", { hasText: "Find shelters" }).first().click();
     await page.waitForURL(/\/options/);
+    await page.getByText("Compare two shelters").click();
+    await page.getByText("Historical evidence decides the order", {exact:false}).waitFor();
+    await checkScreen("recommendations");
+    await page.locator("button.btn-primary:visible", { hasText: /Request a place/ }).first().click();
+    assert.equal(createCount,0);
+    await page.getByText(/Tick the box/).waitFor();
     await page.locator(".confirmbox input").check();
     await page.locator("button.btn-primary:visible", { hasText: /Request a place/ }).first().click();
     await page.locator("button.btn-primary:visible", { hasText: "Search again with the latest data" }).first().click();
@@ -149,12 +183,16 @@ async function run(browser, viewport) {
     await page.getByText(/4 empty/).waitFor();
     await page.getByRole("button", { name: "Hold 1 place" }).click();
     await page.getByText(/Held until/).waitFor();
+    await checkScreen("caretaker");
     await page.goto(base + "/referrals/ref_fixture");
+    await page.getByRole("button", { name: /Ask for 15 more minutes/i }).waitFor();
+    await checkScreen("journey");
     await page.getByRole("button", { name: /Ask for 15 more minutes/i }).click();
     await page.getByText(/Extension requested/).first().waitFor();
     await page.goto(base + "/caretaker");
     await page.getByRole("button", { name: "Give 15 more minutes" }).click();
     await page.getByRole("button", { name: "Mark as arrived" }).click();
+    await page.getByText("3 empty · 0 held · 3 unreserved").waitFor();
     await page.goto(base + "/referrals/ref_fixture");
     await page.getByText(/Arrived/i).first().waitFor();
     await page.goto(base + "/referrals");

@@ -122,6 +122,7 @@ export interface Decision extends SnapshotMeta {
   routing: "road" | "estimate" | "mixed";
   notes: string[];
   options: Option[];
+  unverified_nearby?: { code: string; name: string; suitability: Verdict; evidence: Option["evidence"]; straight_m: number }[];
   set_aside: { code: string; name: string; reason: string }[];
   set_aside_count: number;
   no_location_count: number;

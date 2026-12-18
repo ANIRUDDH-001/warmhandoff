@@ -125,6 +125,7 @@ export default function ReferralPage() {
         <div>
           <p className="small muted">Referral {r.id.slice(4, 10)} · option {r.attempt + 1} of {r.options.length}</p>
           <h1 id="ref-h" className="t">{shortName(cur.name)}</h1>
+          <SimTag>Simulated referral</SimTag>
           <p className="sub">
             {r.places === 1 ? "1 person" : `${r.places} people`}: {r.intake.people.map((p) => categoryName[p.category]).join(", ")}
             {cur.eta_s !== null && <> · about {minutes(cur.eta_s)} away</>}
@@ -146,14 +147,14 @@ export default function ReferralPage() {
                   <button className="btn btn-primary btn-sm" disabled={!!busy || uncertain} onClick={() => act("extend")}>{busy === "extend" ? "Asking…" : "Ask for 15 more minutes"}</button>
                 </div>
               )}
-              {r.extension === "requested" && <p style={{ marginTop: 6 }}>Extension requested. Waiting for the shelter.</p>}
+              {r.extension === "requested" && <p style={{ marginTop: 6 }}>Extension requested. Waiting for demo response.</p>}
             </div>
           </div>
         )}
         {r.state === "HELD" && !r.arrival_after_hold && !r.extension && (
           <button className="btn btn-quiet" disabled={!!busy || uncertain} onClick={() => act("extend")}>{busy === "extend" ? "Asking…" : "Running late? Ask for 15 more minutes"}</button>
         )}
-        {r.state === "HELD" && r.extension === "requested" && !r.arrival_after_hold && <p className="infobox">Extension requested. Waiting for the shelter.</p>}
+        {r.state === "HELD" && r.extension === "requested" && !r.arrival_after_hold && <p className="infobox">Extension requested. Waiting for demo response.</p>}
 
         {actionErr && <p className="errbox" role="alert">{actionErr}</p>}
 
@@ -220,11 +221,11 @@ function StatusCard({ r, left, total }: { r: Referral; left: number | null; tota
       <div className="card hold" role="timer" aria-live="off" aria-label={`${s === "HELD" ? "Hold ends in" : "Reply due in"} ${Math.ceil(l / 60)} minutes`}>
         <Ring left={l} total={total} />
         <div>
-          <span className={`pill ${s}`}>{s === "HELD" ? "Place held" : "Waiting for the shelter"}</span>
+          <span className={`pill ${s}`}>{s === "HELD" ? "Place held" : "Waiting for demo response"}</span>
           <b style={{ marginTop: 6 }}>{countdown(l)}</b>
           <span>
             {s === "HELD"
-              ? `Held until ${clock(r.expires_at)}${r.extension === "granted" ? " (extended)" : ""}. Leave now.`
+              ? `Held until ${clock(r.expires_at)}${r.extension === "granted" ? " (extended)" : ""}. Simulated hold.`
               : `The shelter has until ${clock(r.expires_at)} to reply, then the request lapses.`}
           </span>
         </div>
@@ -232,8 +233,8 @@ function StatusCard({ r, left, total }: { r: Referral; left: number | null; tota
     );
   }
   const copy: Record<string, [string, string]> = {
-    ARRIVED: ["Arrived", "The shelter marked the group as arrived. This referral is closed."],
-    DECLINED: ["Declined", "The shelter said it can't take them."],
+    ARRIVED: ["Arrived", "The demo caretaker recorded arrival. This simulated referral is closed."],
+    DECLINED: ["Declined", "The simulated caretaker declined the request."],
     EXPIRED: ["Expired", "Time ran out before anyone confirmed. Any held places were released."],
     CANCELLED: ["Cancelled", "You cancelled this referral. Any held places were released."],
   };

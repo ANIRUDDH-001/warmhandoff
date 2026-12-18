@@ -10,5 +10,10 @@
     "maps": "node map-fallback.mjs https://warmhandoff.vercel.app",
     "confirm": "node confirm-and-expiry.mjs https://warmhandoff.vercel.app ."
   },
-  "dependencies": { "playwright": "^1.50.0" }
+  "dependencies": {
+    "playwright": "^1.50.0"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1"
+  }
 }

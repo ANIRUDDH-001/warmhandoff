@@ -23,6 +23,8 @@ export function Icon({ name, size = 16, color = "currentColor" }: { name: string
       return <svg {...p}><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>;
     case "city":
       return <svg {...p}><path d="M3 21h18M5 21V8l5-3v16M14 21V10l5 2v9" /></svg>;
+    case "map":
+      return <svg {...p}><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16" /></svg>;
     case "pin":
       return <svg {...p}><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg>;
     case "clock":
@@ -37,9 +39,9 @@ export function Icon({ name, size = 16, color = "currentColor" }: { name: string
 export function Logo() {
   return (
     <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="8" fill="#1d3a61" />
-      <path d="M8 17l8-7 8 7v7H8z" fill="none" stroke="#f0a830" strokeWidth="2.5" strokeLinejoin="round" />
-      <circle cx="16" cy="19" r="2.4" fill="#f0a830" />
+      <rect width="32" height="32" rx="7" fill="#e8b65f" />
+      <path d="M5 15l11-9 11 9M9 13v13h14V13" fill="none" stroke="#173d32" strokeWidth="2.3" strokeLinejoin="round" strokeLinecap="round" />
+      <path d="M12 22c-2-4 3-7 4-10 1 4 6 6 4 10-2 3-6 3-8 0Z" fill="#173d32" />
     </svg>
   );
 }

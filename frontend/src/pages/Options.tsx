@@ -95,7 +95,7 @@ export default function OptionsPage() {
     if (!pending && needsConfirm && !confirmed) {
       setErr("Tick the box to record what the shelter confirmed (simulated in this demo).");
       const box = document.getElementById("confirm-group");
-      box?.scrollIntoView({ behavior: "smooth", block: "center" });
+      box?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
       box?.focus({ preventScroll: true });
       return;
     }
@@ -128,7 +128,7 @@ export default function OptionsPage() {
     if (pending || submitting.current) return;
     if (i !== pick) setConfirmed(false);
     setPick(i);
-    cards.current[opts[i].code]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    cards.current[opts[i].code]?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
   };
 
   const ctaLabel = !chosen
@@ -165,9 +165,11 @@ export default function OptionsPage() {
           </div>
         )}
 
+        <Comparison options={opts} />
+
         {opts.length === 0 ? (
           <Empty title="No shelter within reach suits this group" action={<Link className="btn btn-quiet" to="/new" state={{ afterReferral: intake.after_referral }}>Change the details</Link>}>
-            Nothing within 12 km fits everyone together. Try splitting the group, or call DUSIB's control room.
+            No eligible shelter was found within the 12 km search radius. Review the group details or contact DUSIB through its official website.
           </Empty>
         ) : (
           <>
@@ -185,15 +187,16 @@ export default function OptionsPage() {
               }}
             >
               {opts.map((o, i) => (
-                <OptionCard key={o.code} o={o} picked={i === pick} onPick={() => select(i)} cardRef={(el) => (cards.current[o.code] = el)} groupSize={d.intake.group_size} />
+                <OptionCard key={o.code} o={o} picked={i === pick} onPick={() => select(i)} cardRef={(el) => (cards.current[o.code] = el)} groupSize={d.intake.group_size} firstContact={d.outcome !== "abstain"} />
               ))}
             </div>
           </>
         )}
 
+        <Nearby d={d} />
         <SetAside d={d} />
         <p className="small muted" style={{ marginTop: 12 }}>
-          Travel times: {d.routing === "road" ? "road routes from Amazon Location" : d.routing === "mixed" ? "road routes where available, otherwise straight-line estimates" : "straight-line estimates (road routing unavailable)"}.
+          Travel times: {d.routing === "road" ? "road routes from Amazon Location" : d.routing === "mixed" ? "road routes where available, otherwise distance-based estimates" : "distance-based estimates (road routing unavailable)"}.
         </p>
 
         {chosen && expired && !pending && (
@@ -223,9 +226,9 @@ export default function OptionsPage() {
         )}
         {err && <p className="errbox" role="alert" style={{ marginTop: 12 }}>{err}</p>}
         {chosen && (
-          <div className="desk-only" style={{ marginTop: 14 }}>
+          <div className="desk-only option-action" style={{ marginTop: 14 }}>
             <button className="btn btn-primary full" disabled={blocked} onClick={request}>{busy ? "Sending request…" : ctaLabel}</button>
-            <p className="small muted" style={{ marginTop: 6 }}>The shelter gets 3 minutes to reply. If it can't take them, you can move to the next option.</p>
+            <p className="small muted" style={{ marginTop: 6 }}>The simulated caretaker has 3 minutes to reply. You can try another shelter if needed.</p>
           </div>
         )}
       </section>
@@ -249,7 +252,7 @@ function Verdict({ d }: { d: Decision }) {
         <Icon name="info" color="var(--unk)" size={18} />
         <div>
           <b>We can't recommend a shelter for this group.</b> No suitable shelter near the pickup point reported room for them on the latest night.
-          {d.options.length > 0 ? "These shelters are worth a phone call, but the data can't say whether they have space." : "Call DUSIB's control room for help finding a place."}
+          {d.options.length > 0 ? "These shelters are worth a phone call, but the data can't say whether they have space." : "Contact DUSIB through its official website for help finding a shelter."}
         </div>
       </div>
     );
@@ -269,13 +272,13 @@ function Verdict({ d }: { d: Decision }) {
     <div className="verdict" role="status">
       <Icon name="check" color="var(--ok)" size={18} />
       <div>
-        <b>Start with #1.</b> It suits this group and reported room for them last night. Call to confirm: counts describe last night, not tonight.
+        <b>Start with #1.</b> Its listing supports this group and the latest report showed space for them. Confirm current space before travelling.
       </div>
     </div>
   );
 }
 
-function OptionCard({ o, picked, onPick, cardRef, groupSize }: { o: Option; picked: boolean; onPick: () => void; cardRef: (el: HTMLElement | null) => void; groupSize: number }) {
+function OptionCard({ o, picked, onPick, cardRef, groupSize, firstContact }: { o: Option; picked: boolean; onPick: () => void; cardRef: (el: HTMLElement | null) => void; groupSize: number; firstContact: boolean }) {
   const e = o.evidence;
   const occ = e.last_count !== null ? Math.min(100, (e.last_count / Math.max(1, o.capacity)) * 100) : 0;
   const longTrip = o.travel.seconds > USUAL_HOLD_S;
@@ -297,8 +300,9 @@ function OptionCard({ o, picked, onPick, cardRef, groupSize }: { o: Option; pick
       <span className="rank" aria-hidden="true">{o.rank}</span>
       <div className="eta">
         {minutes(o.travel.seconds)}
-        <small>{km(o.travel.meters)}{o.travel.source === "estimate" || o.approx_location ? " · est." : ""}</small>
+        <small>{km(o.travel.meters)}{o.travel.source === "estimate" ? " · distance-based estimate" : o.approx_location ? " · approx. location" : " · road"}</small>
       </div>
+      {o.rank === 1 && firstContact && <p className="small" style={{fontWeight:700,color:"var(--forest)",marginBottom:5}}>First contact</p>}
       <Evidence tier={e.tier} />
       <h3>{shortName(o.name)}</h3>
       <p className="meta">
@@ -318,6 +322,7 @@ function OptionCard({ o, picked, onPick, cardRef, groupSize }: { o: Option; pick
           <span>No count this week: occupancy unknown, not empty.</span>
         )}
       </div>
+      {e.last_reported_at && <p className="small muted">Filed {dateTime(e.last_reported_at)}</p>}
       <div className="facts">
         {o.suitability.checks.map((c, i) => (
           <Fact key={i} verdict={c.verdict}>
@@ -358,4 +363,43 @@ function SetAside({ d }: { d: Decision }) {
       )}
     </div>
   );
+}
+
+function Comparison({ options }: { options: Option[] }) {
+  const [left, setLeft] = useState("");
+  const [right, setRight] = useState("");
+  const a = options.find(o => o.code === left) ?? options[0];
+  const b = options.find(o => o.code === right && o.code !== a?.code) ?? options.find(o => o.code !== a?.code);
+  if (!a || !b) return null;
+  const higher = a.rank < b.rank ? a : b;
+  const factor = a.evidence_group != null && b.evidence_group != null && a.evidence_group !== b.evidence_group ? "Historical evidence" :
+    a.suitability.verdict !== b.suitability.verdict ? "Suitability evidence" :
+    a.travel.seconds !== b.travel.seconds ? "Travel time" : null;
+  const rows = [
+    ["Historical evidence", eLabel(a), eLabel(b)],
+    ["Suitability evidence", suitLabel(a), suitLabel(b)],
+    ["Travel time", travelLabel(a), travelLabel(b)],
+    ["Shelter code", a.code, b.code],
+  ];
+  return <details className="compare-panel"><summary className="link">Compare two shelters</summary>
+    <div className="compare-fields">
+      <label>First shelter<select className="textarea" value={a.code} onChange={e => setLeft(e.target.value)}>{options.map(o => <option key={o.code} value={o.code}>#{o.rank} {shortName(o.name)}</option>)}</select></label>
+      <label>Second shelter<select className="textarea" value={b.code} onChange={e => setRight(e.target.value)}>{options.filter(o => o.code !== a.code).map(o => <option key={o.code} value={o.code}>#{o.rank} {shortName(o.name)}</option>)}</select></label>
+    </div>
+    <p className="infobox"><strong>#{higher.rank} ranks ahead.</strong> {factor ? `${factor} decides the order under the ranking policy.` : "The displayed factors tie; precise route times and shelter code provide the remaining ordering."}</p>
+    <table className="compare-table"><thead><tr><th>Factor</th><th>#{a.rank}</th><th>#{b.rank}</th></tr></thead><tbody>{rows.map(([label, x, y]) => <tr key={label} className={factor === label ? "deciding" : ""}><th scope="row">{label}</th><td>{x}</td><td>{y}</td></tr>)}</tbody></table>
+    <p className="small muted">The server ranks historical evidence first, documented suitability second, then travel time and shelter code. Confirm every unknown before travel.</p>
+  </details>;
+}
+function eLabel(o: Option) {
+  return o.evidence.last_count === null ? "No report" : `${o.evidence.last_count}/${o.capacity} on ${dayName(o.evidence.last_night!)}; ${o.evidence.tier === "A" ? "latest night" : "earlier evidence"}; ${o.evidence.had_room ? "historical room" : "room unconfirmed"}`;
+}
+function suitLabel(o: Option) { return o.suitability.verdict === "yes" ? "Listing supports requirement" : "Needs confirmation"; }
+function travelLabel(o: Option) { return `${minutes(o.travel.seconds)} · ${km(o.travel.meters)} · ${o.travel.source === "road" ? "road" : "distance-based estimate"}`; }
+function Nearby({ d }: { d: Decision }) {
+  if (!d.unverified_nearby?.length) return null;
+  return <section className="card stat" style={{marginTop:14}}><h2 className="sec">Nearby shelters to check separately</h2>
+    <p>Recent evidence is insufficient to recommend these shelters.</p>
+    {d.unverified_nearby.map(o => <div className="li" key={o.code}><span><strong>{shortName(o.name)}</strong><br /><Evidence tier={o.evidence.tier} /></span><span className="n">{km(o.straight_m)} straight-line</span></div>)}
+  </section>;
 }

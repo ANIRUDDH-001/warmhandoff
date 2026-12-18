@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api, ApiError } from "../api";
 import MapView from "../components/Map";
@@ -28,6 +28,17 @@ const PRESETS = [
   { name: "Nizamuddin Station", lat: 28.5888, lng: 77.2536 },
 ];
 
+function RadioChips<T extends string>({ label, options, selected, onChange }: { label: string; options: {value:T; text:ReactNode}[]; selected:T; onChange:(value:T)=>void }) {
+  return <div className="seg" role="radiogroup" aria-label={label} onKeyDown={event => {
+    const move = ["ArrowRight","ArrowDown"].includes(event.key) ? 1 : ["ArrowLeft","ArrowUp"].includes(event.key) ? -1 : 0;
+    if (!move) return;
+    event.preventDefault();
+    const next = (options.findIndex(o => o.value === selected) + move + options.length) % options.length;
+    onChange(options[next].value);
+    event.currentTarget.querySelectorAll<HTMLButtonElement>("button")[next]?.focus();
+  }}>{options.map(o => <button key={o.value} type="button" role="radio" aria-checked={selected === o.value} tabIndex={selected === o.value ? 0 : -1} className="chip" onClick={() => onChange(o.value)}>{o.text}</button>)}</div>;
+}
+
 const blank = (): PersonIn => ({ category: "not_disclosed", needs: { wheelchair: "unknown", deaddiction: "unknown", unwell: "unknown" } });
 
 function loadDraft(lineage?: string): IntakeIn {
@@ -53,14 +64,18 @@ export default function IntakePage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [geo, setGeo] = useState<string | null>(null);
+  const [landmark, setLandmark] = useState("");
+  const landmarks = PRESETS.filter(p => p.name.toLowerCase().includes(landmark.toLowerCase().replace("kashmiri", "kashmere").replace("nizammudin", "nizamuddin")));
+  const [pickupConfirmed, setPickupConfirmed] = useState(() => !!f.pickup && sessionStorage.getItem("wh.pickupConfirmed") === JSON.stringify(f.pickup));
 
   useEffect(() => sessionStorage.setItem(DRAFT, JSON.stringify(f)), [f]);
+  useEffect(() => { if (pickupConfirmed && f.pickup) sessionStorage.setItem("wh.pickupConfirmed", JSON.stringify(f.pickup)); else sessionStorage.removeItem("wh.pickupConfirmed"); }, [pickupConfirmed, f.pickup]);
   useEffect(() => {
     if (!lineage) setF(current => current.after_referral ? { ...current, after_referral: undefined } : current);
   }, [lineage]);
 
   const setPerson = (i: number, p: PersonIn) => setF({ ...f, people: f.people.map((x, j) => (j === i ? p : x)) });
-  const setPickup = (lat: number, lng: number) => setF({ ...f, pickup: { lat: round3(lat), lng: round3(lng) } });
+  const setPickup = (lat: number, lng: number) => { setPickupConfirmed(false); setF(current => ({ ...current, pickup: { lat: round3(lat), lng: round3(lng) } })); setErr(null); };
 
   const locate = () => {
     if (!navigator.geolocation) return setGeo("Location isn't available in this browser. Tap the map instead.");
@@ -77,6 +92,7 @@ export default function IntakePage() {
 
   const submit = async () => {
     if (!f.pickup) return setErr("Choose a pickup point: tap the map, use your location or pick a landmark.");
+    if (!pickupConfirmed) { document.getElementById("pickup-confirm")?.focus(); return setErr("Confirm the pickup area before searching."); }
     setErr(null);
     setBusy(true);
     try {
@@ -93,41 +109,30 @@ export default function IntakePage() {
 
   return (
     <div className="l-intake">
-      <div>
+      <header className="intake-head">
         <h1 className="t">New referral</h1>
-        <p className="sub">Who needs a place tonight, and where are they? No names or phone numbers.</p>
-
-        <section className="field" style={{ marginTop: 18 }} aria-labelledby="ppl-h">
-          <h2 id="ppl-h" className="lbl">People in this group ({f.people.length})</h2>
+        <p className="sub">Tell us about the group and where to meet them.</p>
+      </header>
+      <div className="intake-group">
+        <section className="field" aria-labelledby="ppl-h">
+          <h2 id="ppl-h" className="flow-title"><span>1</span> Group details ({f.people.length})</h2>
           <p className="hint">The group stays together, so every shelter must suit everyone.</p>
           {f.people.map((p, i) => (
             <div className="card person" key={i}>
               <div className="ph-head">
                 <span className="avatar" aria-hidden="true">{i + 1}</span>
-                <b style={{ color: "var(--navy)" }}>Person {i + 1}</b>
+                <b style={{ color: "var(--forest)" }}>Person {i + 1}</b>
                 {f.people.length > 1 && (
                   <button className="link" style={{ marginLeft: "auto" }} onClick={() => setF({ ...f, people: f.people.filter((_, j) => j !== i) })}>
                     Remove
                   </button>
                 )}
               </div>
-              <div className="seg" role="radiogroup" aria-label={`Person ${i + 1}: who`}>
-                {CATS.map((c) => (
-                  <button key={c} type="button" role="radio" aria-checked={p.category === c} className="chip" onClick={() => setPerson(i, { ...p, category: c })}>
-                    {categoryName[c]}
-                  </button>
-                ))}
-              </div>
+              <RadioChips label={`Person ${i+1}: group composition`} options={CATS.map(c=>({value:c,text:categoryName[c]}))} selected={p.category} onChange={category=>setPerson(i,{...p,category})} />
               {NEEDS.map((n) => (
                 <div className="needrow" key={n.key}>
                   <span title={n.hint}>{n.label}</span>
-                  <div className="seg" role="radiogroup" aria-label={`Person ${i + 1}: ${n.label}`}>
-                    {TRI.map((t) => (
-                      <button key={t.v} type="button" role="radio" aria-checked={p.needs[n.key] === t.v} className="chip" onClick={() => setPerson(i, { ...p, needs: { ...p.needs, [n.key]: t.v } })}>
-                        {t.label}
-                      </button>
-                    ))}
-                  </div>
+                  <RadioChips label={`Person ${i+1}: ${n.label}`} options={TRI.map(t=>({value:t.v,text:t.label}))} selected={p.needs[n.key]} onChange={value=>setPerson(i,{...p,needs:{...p.needs,[n.key]:value}})} />
                 </div>
               ))}
             </div>
@@ -139,22 +144,27 @@ export default function IntakePage() {
           )}
         </section>
 
+      </div>
+      <div className="intake-pickup">
         <section className="field" aria-labelledby="pick-h">
-          <h2 id="pick-h" className="lbl">Pickup point</h2>
+          <h2 id="pick-h" className="flow-title"><span>2</span> Pickup point</h2>
           <p className="hint">Tap the map. We keep it rounded to about 100 m.</p>
           <div className="pickmap" style={{ overflow: "hidden" }}>
             <MapView pickup={f.pickup} onClick={setPickup} label="Tap to set the pickup point" zoom={10.6} />
           </div>
+          <label htmlFor="landmark-search" className="lbl">Find a known landmark</label>
+          <input id="landmark-search" className="textarea" style={{minHeight:44}} value={landmark} onChange={e => setLandmark(e.target.value)} placeholder="Search curated Delhi landmarks" />
           <div className="presets">
             <button type="button" className="chip" onClick={locate}><Icon name="pin" /> Use my location</button>
-            {PRESETS.map((p) => (
+            {landmarks.map((p) => (
               <button key={p.name} type="button" className="chip" aria-pressed={f.pickup?.lat === round3(p.lat) && f.pickup?.lng === round3(p.lng)} onClick={() => setPickup(p.lat, p.lng)}>
                 {p.name}
               </button>
             ))}
           </div>
+          {!landmarks.length && <p className="hint" role="status">No curated landmark matches. Choose a map point or use your location.</p>}
           {geo && <p className="hint" role="status">{geo}</p>}
-          {f.pickup && <p className="hint">Pickup set near {f.pickup.lat.toFixed(3)}, {f.pickup.lng.toFixed(3)}.</p>}
+          {f.pickup && <div className="infobox" style={{display:"grid"}}><p>Pickup near {f.pickup.lat.toFixed(3)}, {f.pickup.lng.toFixed(3)} (rounded to about 100 m).</p><label className="check"><input id="pickup-confirm" type="checkbox" checked={pickupConfirmed} onChange={e => setPickupConfirmed(e.target.checked)} /> Confirm approximate pickup area</label></div>}
         </section>
 
         <p className="hint">
@@ -163,20 +173,19 @@ export default function IntakePage() {
 
         {err && <p className="errbox" role="alert">{err}</p>}
         <div className="desk-only" style={{ marginTop: 6 }}>
-          <button className="btn btn-primary" disabled={busy} onClick={submit}>{busy ? "Checking shelters…" : "Find shelters"}</button>
+          <button className="btn btn-primary full" disabled={busy} onClick={submit}>{busy ? "Checking shelters…" : "Find shelters"}</button>
         </div>
-      </div>
-
-      <aside className="card checks" aria-labelledby="chk-h" style={{ alignSelf: "start" }}>
-        <h2 id="chk-h" className="sec">What we'll check</h2>
+      <aside className="checks" aria-labelledby="chk-h" style={{ alignSelf: "start" }}>
+        <h2 id="chk-h" className="sec">What we check before ranking</h2>
         <ul>
-          <li><Icon name="check" color="var(--ok)" />Only explicit DUSIB labels such as "Women" or "Family" count. A missing label means "ask", never "yes".</li>
-          <li><Icon name="clock" color="var(--navy-3)" />Whether each shelter reported last night, and whether it had room for the whole group.</li>
-          <li><Icon name="map" color="var(--navy-3)" />Road travel time from the pickup point (Amazon Location).</li>
-          <li><Icon name="phone" color="var(--amber-deep)" />Every option still needs a phone call: counts describe last night, not tonight.</li>
-          <li><Icon name="info" color="var(--unk)" />If no shelter reported room last night, we say so instead of guessing.</li>
+          <li><Icon name="check" color="var(--ok)" />DUSIB labels provide suitability evidence. Missing information requires confirmation.</li>
+          <li><Icon name="clock" color="var(--forest-3)" />Historical reports showing room for the whole group.</li>
+          <li><Icon name="map" color="var(--forest-3)" />Road travel time, or a straight-line estimate.</li>
+          <li><Icon name="phone" color="var(--amber-deep)" />Call to confirm current space before travelling.</li>
+
         </ul>
       </aside>
+      </div>
 
       <div className="cta-bar">
         <button className="btn btn-primary" disabled={busy} onClick={submit}>{busy ? "Checking shelters…" : "Find shelters"}</button>
