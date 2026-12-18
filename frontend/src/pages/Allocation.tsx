@@ -306,11 +306,13 @@ export default function AllocationPage() {
         </section>)}
         <label>Allocation objective
           <select value={objective} onChange={e => { invalidate(false); setObjective(e.target.value as Objective); }}>
-            <option value="groups">Groups first · then people, then distance</option>
-            <option value="people">People first · then groups, then distance</option>
+            <option value="groups">Groups first</option>
+            <option value="people">People first</option>
           </select>
         </label>
-        <p className="small muted">Groups first can favour smaller groups. Both objectives use composition and needs only to check suitability.</p>
+        <p className="small muted">{objective === "groups"
+          ? "Maximise complete groups, then people, then minimise travel. This can favour smaller groups."
+          : "Maximise people, then complete groups, then minimise travel."} Both objectives use composition and needs only to check suitability.</p>
         <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void submit("calculate")}>Calculate allocations</button>
       </div>}
       {busy && <p role="status">Checking the simulation…</p>}
