@@ -6,9 +6,12 @@ import { fileURLToPath } from "node:url";
 import axe from "axe-core";
 
 const generator = fileURLToPath(new URL("./phase3a_fixture.py", import.meta.url));
+const backend = fileURLToPath(new URL("../../backend/", import.meta.url));
 
 export async function runInsights(browser, base, snapshot) {
-  const responses = JSON.parse(execFileSync(process.env.PHASE3A_PYTHON || "python", [generator], {encoding: "utf8"}));
+  const python = process.env.PHASE3A_PYTHON;
+  const args = python ? [generator] : ["run", "--locked", "--project", backend, "python", generator];
+  const responses = JSON.parse(execFileSync(python || "uv", args, {encoding: "utf8"}));
   const insights = responses["/insights"];
   const screenshots = process.env.PHASE3A_SCREENSHOTS;
   if (screenshots) await mkdir(screenshots, {recursive: true});

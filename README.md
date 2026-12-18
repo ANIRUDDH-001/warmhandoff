@@ -55,7 +55,7 @@ Live concurrency check: `python scripts/p0_live.py <api-url>` (five competing ho
 
 Bounded performance benchmark: `python scripts/benchmark.py <api-url> <frontend-url> 5`.
 
-Local fixture-backed browser smoke (after `npm ci` in `frontend` and `scripts/e2e`): run `npx playwright install chromium` and `npm run smoke` from `scripts/e2e`.
+For the local fixture-backed browser smoke, sync the backend lock with uv and run `npm ci` in `frontend` and `scripts/e2e`. From `scripts/e2e`, run `npx playwright install chromium` followed by `npm run smoke`.
 
 The Hearth interface includes actual shelter map clusters, a searchable accessible directory, seven-night reporting evidence, pickup confirmation, ranked comparison and simulated referral tracking. For accessibility checks, set the PHASE2_AXE environment variable to 1 before running the local smoke. The bounded read-only live map check is scripts/e2e/phase2-city.mjs and the isolated live handoff check is scripts/e2e/live-smoke.mjs.
 

@@ -64,7 +64,7 @@ gitleaks git --redact --no-banner
 git diff --check phase2-baseline..HEAD
 ```
 
-Run `uv run pytest -q` and `uv run ruff check .` from `backend/`. Use Python 3.12 as pinned by `backend/.python-version` and a supported Node release (CI uses Node 22). Set `PHASE2_AXE=1` and run `npm run smoke --prefix scripts/e2e`. The smoke starts loopback Vite, replays the Phase 2 referral fixture, generates intelligence through the real API handler with archived data and serves controlled failure states. Set `PHASE3A_PYTHON` to the Python 3.12 executable if `python` points elsewhere. Optionally set `PHASE3A_SCREENSHOTS` to a directory to save the images. `CHROME_CHANNEL=chromium` can select Playwright's full bundled Chromium.
+Run `uv run pytest -q` and `uv run ruff check .` from `backend/`. Use Python 3.12 as pinned by `backend/.python-version` and a supported Node release (CI uses Node 22). Set `PHASE2_AXE=1` and run `npm run smoke --prefix scripts/e2e`. The smoke starts loopback Vite, replays the Phase 2 referral fixture, generates intelligence through the real API handler in the locked uv environment and serves controlled failure states. `PHASE3A_PYTHON` can select a different Python executable with the locked backend dependencies installed. Optionally set `PHASE3A_SCREENSHOTS` to a directory to save the images. `CHROME_CHANNEL=chromium` can select Playwright's full bundled Chromium.
 
 All requested local regression checks passed. The local deployment toolchain and service credentials were outside the temporary-device work. SAM change-set and deployment verification remain on the original device.
 
