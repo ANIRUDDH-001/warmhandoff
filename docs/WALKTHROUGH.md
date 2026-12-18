@@ -226,3 +226,13 @@ Hearth is the approved product design. The React routes and shared plain-CSS des
 - Volunteer referrals and the simulated caretaker share the same authoritative state machine. The caretaker displays listed and simulated pool capacity, captures the version when editing, retains the draft on conflict and surfaces completed requests. Release uses the existing cancellation or expiry path. History and arrival are labelled simulated.
 
 The Phase 2 frontend changes do not require changes to AWS resources or backend policy. See [PHASE2_VERIFICATION.md](PHASE2_VERIFICATION.md) for the browser and regression record.
+
+## 12. Phase 3A — Shelter intelligence
+
+Open Shelter intelligence from Tonight in Delhi. The nightly view displays numerical reporting and historical occupancy with comparable capacities. Investigate shelters filters repeated exceedance, intermittent reporting, full-window gaps, undated counts and missing locations. Its matrix aligns each shelter's counts with the seven observed dates. A selected shelter reuses the existing detail panel and checks its snapshot identity against the workspace. The referral link opens the normal intake and its pickup confirmation step.
+
+The API Lambda reads the same CURRENT pointer and sanitized S3 object as City. The history projection provides one fact per shelter and observed date. The analytics engine builds coverage, pressure and scenario comparisons from those facts. It reports an all-night dated cohort beside the nightly population, which can change as shelters file. A valid numerical count can survive with no usable filing time. Such counts enter numerical historical totals, and their filing uncertainty remains visible in detail. Referral evidence requires a validated timestamp at the decision cutoff and keeps the D-40 ordering.
+
+The scenario comparisons use the same 12 km straight-line search scope and suitability function as referrals. Unknown suitability is shown as a call to clarify. A supported verdict means that the listing supports the stated scenario. No personal intake or simulated capacity enters these comparisons.
+
+See [the public contract](INSIGHTS_API.md), [local results and screenshots](PHASE3A_VERIFICATION.md) and [deployment handover](PHASE3A_HANDOVER.md).
