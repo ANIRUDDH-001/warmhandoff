@@ -106,6 +106,45 @@ def build_snapshot(report: Report, coords: dict, snapshot_id: str, warnings: lis
     }
 
 
+MAX_CELL_REGRESSION = 0.05  # share of previously reported cells that may vanish before a page counts as partial
+
+
+def snapshot_meta(snap: dict) -> dict:
+    """What the publication policy compares. ``page_generated_at`` is not used: DUSIB sets it to the request
+    time (D-24), so it says nothing about how new the data is. The per-cell report times do."""
+    times = [n["reported_at"] for s in snap["shelters"] for n in s["nights"] if n["reported_at"]]
+    cells = {(s["code"], n["night"]): n["count"] for s in snap["shelters"] for n in s["nights"] if n["count"] is not None}
+    semantic = json.dumps([[s["code"], s["capacity"], [[n["night"], n["count"], n["reported_at"]] for n in s["nights"]]]
+                           for s in sorted(snap["shelters"], key=lambda x: x["code"])], separators=(",", ":"))
+    return {"last_night": snap["last_night"], "nights": list(snap["nights"]), "frontier": max(times) if times else "",
+            "cells": len(cells),
+            "semantic_hash": hashlib.sha256(semantic.encode()).hexdigest()[:16], "_cells": cells}
+
+
+def publication_decision(old: dict | None, new: dict, old_cells: dict | None) -> tuple[str, str]:
+    """('publish' | 'skip' | 'reject', reason). Monotonic: never replaces newer evidence with older evidence.
+
+    * an older observed night, or an older newest report on the same night  -> reject (stale page or cache)
+    * identical counts, capacities and report times                          -> skip (nothing new)
+    * many previously reported cells now missing on overlapping nights       -> reject (partial page)
+    * changed values with the same or newer report frontier                  -> publish (DUSIB correction)
+    Missing stays missing: a vanished cell is never read as zero."""
+    if not old or "last_night" not in old:
+        return "publish", "first snapshot with publication metadata"
+    if new["last_night"] < old["last_night"]:
+        return "reject", f"older night {new['last_night']} < {old['last_night']}"
+    if new["last_night"] == old["last_night"] and new["frontier"] < old.get("frontier", ""):
+        return "reject", "older newest report on the same night"
+    if new["semantic_hash"] == old.get("semantic_hash"):
+        return "skip", "unchanged"
+    if old_cells:
+        overlap = [k for k in old_cells if k[1] in new["nights"]]  # nights both pages cover
+        gone = [k for k in overlap if k not in new["_cells"]]
+        if overlap and len(gone) / len(overlap) > MAX_CELL_REGRESSION:
+            return "reject", f"partial report: {len(gone)} of {len(overlap)} reported cells missing"
+    return "publish", "newer or corrected report"
+
+
 class Publisher:
     def __init__(self, s3, ddb, bucket: str, table: str):
         self.s3, self.ddb, self.bucket, self.table = s3, ddb, bucket, table
@@ -116,8 +155,16 @@ class Publisher:
         if "Item" not in r:
             return None
         i = r["Item"]
-        return {"snapshot_id": i["snapshot_id"]["S"], "version": int(i["version"]["N"]),
-                "fetched_at": float(i["fetched_at"]["N"]), "content_hash": i.get("content_hash", {}).get("S")}
+        out = {"snapshot_id": i["snapshot_id"]["S"], "version": int(i["version"]["N"]),
+               "fetched_at": float(i["fetched_at"]["N"]), "content_hash": i.get("content_hash", {}).get("S")}
+        for k in ("last_night", "frontier", "semantic_hash"):
+            if k in i:
+                out[k] = i[k]["S"]
+        return out
+
+    def cells(self, sid: str) -> dict:
+        snap = json.loads(self.s3.get_object(Bucket=self.bucket, Key=f"snapshots/{sid}.json")["Body"].read())
+        return snapshot_meta(snap)["_cells"]
 
     def record_attempt(self, ok: bool, message: str, now: float) -> None:
         self.ddb.put_item(TableName=self.table, Item={
@@ -125,7 +172,10 @@ class Publisher:
             "message": {"S": message[:300]}, "at": {"N": str(int(now))},
         })
 
-    def publish(self, snapshot: dict, sanitised_html: str, content_hash: str, now: float) -> str:
+    def publish(self, snapshot: dict, sanitised_html: str, content_hash: str, now: float,
+                expected: dict | None = None, meta: dict | None = None) -> str:
+        """Write the snapshot, then move the CURRENT pointer only if it is still the version read at the start
+        of the run (a concurrent publisher that got there first wins; this one loses cleanly)."""
         sid = snapshot["snapshot_id"]
         body = json.dumps(snapshot, separators=(",", ":")).encode()
         self.s3.put_object(Bucket=self.bucket, Key=f"snapshots/{sid}.json", Body=body,
@@ -133,12 +183,15 @@ class Publisher:
         self.s3.put_object(Bucket=self.bucket, Key=f"sanitised/{sid}.html.gz",
                            Body=gzip.compress(sanitised_html.encode()), ContentType="text/html",
                            ContentEncoding="gzip")
-        cur = self.current()
+        cur = expected
         item = {
             "pk": {"S": "CURRENT"}, "sk": {"S": "SNAPSHOT"}, "snapshot_id": {"S": sid},
             "version": {"N": str((cur["version"] if cur else 0) + 1)}, "fetched_at": {"N": str(int(now))},
             "content_hash": {"S": content_hash}, "page_generated_at": {"S": snapshot["page_generated_at"]},
         }
+        for k in ("last_night", "frontier", "semantic_hash"):
+            if meta and meta.get(k) is not None:
+                item[k] = {"S": meta[k]}
         if cur:
             self.ddb.put_item(TableName=self.table, Item=item, ConditionExpression="version = :v",
                               ExpressionAttributeValues={":v": {"N": str(cur["version"])}})
@@ -164,9 +217,27 @@ def run(publisher: Publisher, fetcher=fetch, now: float | None = None, force: bo
         digest = hashlib.sha256(clean.encode()).hexdigest()[:16]
         sid = fetched_at.astimezone(IST).strftime("%Y%m%dT%H%M") + "-" + digest[:6]
         snap = build_snapshot(report, load_coords(), sid, result.warnings)
-        publisher.publish(snap, clean, digest, now)
-        publisher.record_attempt(True, f"published {sid}", now)
-        return {"status": "published", "snapshot_id": sid, "warnings": len(result.warnings)}
+        meta = snapshot_meta(snap)
+        old_cells = None
+        if cur and "last_night" in cur:
+            try:
+                old_cells = publisher.cells(cur["snapshot_id"])
+            except Exception:  # noqa: BLE001 - lifecycle may have removed it; the night/frontier checks still apply
+                old_cells = None
+        action, reason = publication_decision(cur, meta, old_cells)
+        if action != "publish" and not (force and action == "skip"):
+            log.info(json.dumps({"event": "ingest_" + action, "reason": reason}))
+            publisher.record_attempt(action == "skip", f"{action}: {reason}", now)
+            return {"status": "unchanged" if action == "skip" else "rejected", "reason": reason,
+                    "snapshot_id": cur["snapshot_id"] if cur else None}
+        try:
+            publisher.publish(snap, clean, digest, now, expected=cur, meta=meta)
+        except publisher.ddb.exceptions.ConditionalCheckFailedException:
+            log.info(json.dumps({"event": "ingest_lost_race"}))
+            publisher.record_attempt(True, "lost race: another run published first", now)
+            return {"status": "lost_race", "snapshot_id": (publisher.current() or {}).get("snapshot_id")}
+        publisher.record_attempt(True, f"published {sid} ({reason})", now)
+        return {"status": "published", "snapshot_id": sid, "warnings": len(result.warnings), "reason": reason}
     except Exception as e:  # keep last-known-good; record why
         log.warning("ingest failed: %s", type(e).__name__)
         publisher.record_attempt(False, f"{type(e).__name__}: {e}", now)

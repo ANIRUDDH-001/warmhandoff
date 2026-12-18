@@ -146,3 +146,68 @@ def test_validator_catches_future_page(report):
 
 def test_validator_catches_contact_leak(report):
     assert not validate_report(report, "<p>9812345678</p>").ok
+
+
+# ---------- P0-G monotonic publication ----------
+
+from warmhandoff.ingest.pipeline import publication_decision  # noqa: E402
+
+
+def _meta(night="2026-12-16", frontier="2026-12-17T06:00:00+05:30", h="a", cells=None, nights=None):
+    cells = cells if cells is not None else {("001", night): 10, ("002", night): 0}
+    return {"last_night": night, "nights": nights or [night], "frontier": frontier, "semantic_hash": h,
+            "cells": len(cells), "_cells": cells}
+
+
+def test_publication_policy_is_monotonic():
+    old = _meta()
+    assert publication_decision(None, old, None)[0] == "publish"
+    assert publication_decision(old, _meta(night="2026-12-15", nights=["2026-12-15"]), None)[0] == "reject"
+    assert publication_decision(old, _meta(frontier="2026-12-17T05:00:00+05:30", h="b"), None)[0] == "reject"
+    assert publication_decision(old, _meta(h="a"), old["_cells"]) == ("skip", "unchanged")
+    # a correction: same frontier, one count changed
+    fixed = _meta(h="b", cells={("001", "2026-12-16"): 11, ("002", "2026-12-16"): 0})
+    assert publication_decision(old, fixed, old["_cells"])[0] == "publish"
+    # a newer night is published even though old nights roll off the page
+    assert publication_decision(old, _meta(night="2026-12-17", nights=["2026-12-17"], h="c",
+                                           cells={("001", "2026-12-17"): 3}), old["_cells"])[0] == "publish"
+
+
+def test_partial_page_is_rejected_and_zero_is_not_missing():
+    old = _meta(cells={(f"{i:03d}", "2026-12-16"): 0 for i in range(100)})
+    partial = _meta(h="b", cells={(f"{i:03d}", "2026-12-16"): 0 for i in range(90)})
+    action, reason = publication_decision(old, partial, old["_cells"])
+    assert action == "reject" and "10 of 100" in reason
+    assert publication_decision(old, _meta(h="c", cells={(f"{i:03d}", "2026-12-16"): 0 for i in range(97)}),
+                                old["_cells"])[0] == "publish"  # within tolerance
+
+
+def test_ingest_run_skips_unchanged_and_survives_a_lost_race(monkeypatch):
+    import boto3
+    from moto import mock_aws
+
+    from warmhandoff.ingest import pipeline
+
+    html = FIXTURE.read_text(encoding="utf-8")
+    with mock_aws():
+        s3, ddb = boto3.client("s3", region_name="ap-southeast-2"), boto3.client("dynamodb", region_name="ap-southeast-2")
+        s3.create_bucket(Bucket="wh-ingest-test", CreateBucketConfiguration={"LocationConstraint": "ap-southeast-2"})
+        ddb.create_table(TableName="t", BillingMode="PAY_PER_REQUEST",
+                         AttributeDefinitions=[{"AttributeName": "pk", "AttributeType": "S"}, {"AttributeName": "sk", "AttributeType": "S"}],
+                         KeySchema=[{"AttributeName": "pk", "KeyType": "HASH"}, {"AttributeName": "sk", "KeyType": "RANGE"}])
+        pub = pipeline.Publisher(s3, ddb, "wh-ingest-test", "t")
+        t0 = datetime(2026, 12, 17, 8, 30, tzinfo=timezone.utc).timestamp()
+        assert pipeline.run(pub, fetcher=lambda: html, now=t0)["status"] == "published"
+        assert pipeline.run(pub, fetcher=lambda: html, now=t0 + 4 * 3600)["status"] == "unchanged"
+        # a concurrent run moves CURRENT between this run's read and its publish
+        real = pub.publish
+
+        def racing(*a, **k):
+            cur = pub.current()
+            ddb.update_item(TableName="t", Key={"pk": {"S": "CURRENT"}, "sk": {"S": "SNAPSHOT"}},
+                            UpdateExpression="SET version = :v", ExpressionAttributeValues={":v": {"N": str(cur["version"] + 1)}})
+            return real(*a, **k)
+
+        monkeypatch.setattr(pub, "publish", racing)
+        monkeypatch.setattr(pipeline, "publication_decision", lambda *a: ("publish", "test"))
+        assert pipeline.run(pub, fetcher=lambda: html, now=t0 + 8 * 3600)["status"] == "lost_race"
