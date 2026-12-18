@@ -81,7 +81,10 @@ export default function CityPage() {
   return <div className={`city-wrap ${sel ? "shelter-open" : ""}`}>
     <header className="city-head">
       <div><h1 className="t">Tonight in Delhi</h1><p className="sub">Shelter reporting for the night of {dayName(city.last_night)}. Confirm space with the shelter before travelling.</p></div>
-      <Link to="/new" className="btn btn-primary"><Icon name="plus" />Start a referral</Link>
+      <div className="row city-actions">
+        <Link to="/insights" className="btn btn-quiet">Shelter intelligence</Link>
+        <Link to="/new" className="btn btn-primary"><Icon name="plus" />Start a referral</Link>
+      </div>
     </header>
     {error && <p className="errbox" role="status">Refresh failed. Showing the previously loaded historical report. <button type="button" className="link" onClick={reload}>Retry</button></p>}
     <div className="city-metrics">
@@ -143,17 +146,20 @@ export default function CityPage() {
   </div>;
 }
 
-export function ShelterPanel({ code, onClose }: { code: string; onClose: () => void }) {
+export function ShelterPanel({ code, onClose, snapshotId }: { code: string; onClose: () => void; snapshotId?: string }) {
   const [d, setD] = useState<ShelterDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    let live = true;
+    const controller = new AbortController();
     setD(null); setErr(null);
     title.current?.focus({preventScroll:true});
     title.current?.scrollIntoView({block:"nearest"});
-    api.shelter(code).then(x => live && setD(x), (e: Error) => live && setErr(e.message));
-    return () => { live = false; };
+    api.shelter(code, controller.signal).then(
+      x => !controller.signal.aborted && setD(x),
+      (e: Error) => !controller.signal.aborted && setErr(e.message),
+    );
+    return () => controller.abort();
   }, [code]);
   const capacity = Math.max(0, d?.shelter.capacity ?? 0);
   const max = Math.max(1, capacity, ...(d?.shelter.nights.map(n => n.count ?? 0) ?? []));
@@ -164,6 +170,7 @@ export function ShelterPanel({ code, onClose }: { code: string; onClose: () => v
     {err && <p className="errbox">{err}</p>}
     {!d && !err && <Loading label="Loading shelter details…" />}
     {d && <>
+      {snapshotId && d.snapshot_id !== snapshotId && <p className="infobox" role="status">The shelter detail comes from a newer or different snapshot. Refresh intelligence to compare the same publication.</p>}
       <p className="sub">{typeName[d.shelter.type]} · {capacity ? `${capacity} listed places` : d.shelter.capacity === 0 ? "Listed capacity is zero" : "Listed capacity unknown"} · Code {code}</p>
       <p>{latest ? `${latest.count} occupants recorded on ${dayName(latest.night)}${capacity ? ` against ${capacity} listed places` : ""}.` : "No count in this observation window. Occupancy is unknown."}</p>
       {latest && <p className="small muted">{latest.reported_at ? `Filed ${dateTime(latest.reported_at)}` : "Filing time unverified."}</p>}

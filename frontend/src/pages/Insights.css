@@ -1,0 +1,137 @@
+.insight-page {
+  max-width: 1220px;
+  gap: 20px;
+  padding-block: 22px 56px;
+}
+
+.insight-page h2,
+.insight-page .shelter-detail {
+  scroll-margin-top: calc(var(--nav-h) + 16px);
+}
+
+.insight-back { justify-self: start; padding-block: 8px; font-size: 14px; }
+
+.insight-hero {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 22px;
+}
+
+.insight-hero h1 { font-size: clamp(36px, 5vw, 58px); }
+.insight-hero .sub { font-size: 15px; max-width: 62ch; }
+.insight-window {
+  min-width: 200px;
+  display: grid;
+  padding: 13px 18px;
+  border-left: 3px solid var(--amber);
+  background: var(--card);
+  color: var(--forest);
+}
+.insight-window span, .insight-window small { font-size: 13px; color: var(--muted); }
+.insight-window strong { font-family: var(--display); font-weight: 400; font-size: 24px; }
+
+.insight-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.insight-metrics > * {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--forest-3);
+  border-radius: var(--r-s);
+  padding: 12px 14px;
+  background: var(--card);
+  text-align: left;
+}
+.insight-metrics button { cursor: pointer; }
+.insight-metrics button > span { text-decoration: underline; text-underline-offset: 3px; }
+.insight-metrics button:hover { background: var(--forest-soft); }
+.insight-metrics span { color: var(--forest); font-weight: 600; }
+.insight-metrics strong { font: 400 clamp(26px, 4vw, 39px)/1.2 var(--display); color: var(--forest); }
+.insight-metrics small { color: var(--muted); }
+.insight-context { margin-top: -8px; }
+
+.insight-analysis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.insight-analysis > :only-child { grid-column: 1 / -1; }
+.insight-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+.insight-card-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.insight-card-head h2 { font: 400 28px/1.2 var(--display); letter-spacing: -.025em; color: var(--forest); }
+.insight-bars { display: grid; gap: 0; list-style: none; }
+.insight-bars li {
+  display: grid;
+  grid-template-columns: 3.6em minmax(35px, 1fr) 4.8em max-content;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-2);
+  font-variant-numeric: tabular-nums;
+}
+.insight-bars li small { color: var(--muted); }
+.insight-track { display: block; height: 10px; background: var(--forest-soft); border-radius: 20px; overflow: hidden; }
+.insight-track span { display: block; height: 100%; border-radius: inherit; background: var(--forest-3); }
+.insight-details { min-width: 0; }
+.insight-details summary { padding-block: 8px; }
+.insight-details > p { margin-top: 8px; }
+.insight-table-scroll { max-width: 100%; overflow: auto; }
+.insight-data { min-width: 630px; text-align: left; }
+.insight-data th, .insight-data td { padding: 8px 6px; vertical-align: top; }
+.insight-data small { display: block; color: var(--muted); }
+
+.insight-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.insight-controls label { display: grid; gap: 4px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--forest); }
+.insight-controls select { min-width: 0; min-height: 44px; font-size: 14px; }
+.insight-distances { display: grid; gap: 6px; }
+.insight-distance { display: grid; align-items: baseline; grid-template-columns: minmax(100px, 1fr) 1.6fr; gap: 10px; padding: 7px 10px; background: var(--forest-soft); border-radius: var(--r-s); font-size: 13px; }
+.insight-distance dd { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; gap: 0 8px; overflow-wrap: anywhere; }
+.insight-distance dd small { grid-column: 1 / -1; color: var(--muted); }
+.insight-distance button { text-align: left; min-height: 30px; }
+.insight-clarify { display: grid; gap: 8px; padding-left: 18px; }
+.insight-clarify button { text-align: left; }
+
+.insight-directory { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.insight-directory > li { border: 1px solid var(--line-2); border-radius: var(--r-m); padding: 9px 12px 12px; overflow-wrap: anywhere; }
+.insight-directory > li > button { text-align: left; min-height: 44px; }
+.insight-directory p { margin-bottom: 3px; }
+.insight-matrix { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; list-style: none; margin-top: 9px; }
+.insight-matrix li {
+  display: grid;
+  align-content: center;
+  min-height: 42px;
+  padding-block: 3px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  text-align: center;
+  background: var(--forest-soft);
+  font-size: 13px;
+}
+.insight-matrix small { font-size: clamp(9px, 2.5vw, 11px); color: var(--muted); }
+.insight-matrix .missing, .insight-matrix .no_capacity { background: var(--unk-soft); }
+.insight-matrix .no_capacity { border-style: dashed; border-color: var(--unk); }
+.insight-matrix .uncertain { background: var(--amber-soft); border-color: var(--amber-deep); }
+.insight-matrix .at { border-color: var(--forest-3); }
+.insight-matrix .over { background: var(--over-soft); color: var(--over); }
+.insight-matrix .over strong { text-decoration: underline; }
+.insight-footer, .insight-referral { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.insight-referral { border-top: 1px solid var(--line); padding-top: 14px; }
+
+@media (max-width: 930px) {
+  .insight-analysis { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 600px) {
+  .insight-page { padding: 14px 14px 30px; gap: 14px; }
+  .insight-hero { flex-direction: column; align-items: stretch; gap: 12px; padding-bottom: 12px; }
+  .insight-window { grid-template-columns: 1fr auto; align-items: baseline; padding: 7px 12px; }
+  .insight-window small { grid-column: 1 / -1; }
+  .insight-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .insight-metrics > * { padding: 8px 10px; font-size: 13px; }
+  .insight-panel, .insight-footer { padding: 14px; }
+  .insight-controls, .insight-directory { grid-template-columns: minmax(0, 1fr); }
+  .insight-bars li { gap: 4px; font-size: 13px; grid-template-columns: 3.5em minmax(20px, 1fr) 4.5em max-content; }
+  .insight-distance { grid-template-columns: minmax(88px, 1fr) 1.5fr; gap: 6px; }
+  .insight-distance dd { grid-template-columns: minmax(0, 1fr); }
+  .insight-distance button { min-height: 44px; }
+  .insight-page .shelter-detail { padding: 6px 0; }
+}

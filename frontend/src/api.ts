@@ -1,4 +1,5 @@
 import type { City, Decision, IntakeIn, Pool, Referral, ShelterDetail } from "./types";
+import type { Insights } from "./insights";
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
 const VOL = "wh.volunteer";
@@ -133,7 +134,8 @@ async function withVolunteer<T>(fn: (token: string) => Promise<T>): Promise<T> {
 
 export const api = {
   city: (signal?: AbortSignal) => request<City>("GET", "/city", { signal }),
-  shelter: (code: string) => request<ShelterDetail>("GET", `/shelters/${encodeURIComponent(code)}`),
+  insights: (signal?: AbortSignal) => request<Insights>("GET", "/insights", { signal }),
+  shelter: (code: string, signal?: AbortSignal) => request<ShelterDetail>("GET", `/shelters/${encodeURIComponent(code)}`, { signal }),
   options: (intake: IntakeIn) =>
     withVolunteer((token) =>
       request<Decision>("POST", "/options", {
