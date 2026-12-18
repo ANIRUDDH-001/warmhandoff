@@ -77,6 +77,7 @@ export interface PersonIn {
 export interface IntakeIn {
   people: PersonIn[];
   pickup: { lat: number; lng: number } | null;
+  after_referral?: string;
 }
 
 export type Verdict = "yes" | "unknown" | "no";

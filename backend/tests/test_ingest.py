@@ -182,6 +182,13 @@ def test_partial_page_is_rejected_and_zero_is_not_missing():
                                 old["_cells"])[0] == "publish"  # within tolerance
 
 
+def test_new_frontier_does_not_hide_individual_timestamp_regression():
+    old = _meta(cells={("001", "2026-12-16"): (10, "2026-12-17T06:00:00+05:30")})
+    new = _meta(frontier="2026-12-17T07:00:00+05:30", h="b",
+                cells={("001", "2026-12-16"): (9, "2026-12-17T05:00:00+05:30")})
+    assert publication_decision(old, new, old["_cells"])[0] == "reject"
+
+
 def test_ingest_run_skips_unchanged_and_survives_a_lost_race(monkeypatch):
     import boto3
     from moto import mock_aws

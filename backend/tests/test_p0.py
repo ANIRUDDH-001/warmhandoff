@@ -334,6 +334,46 @@ def test_reconciler_expires_holds_when_the_schedule_was_never_created(store):
     assert store.reconcile(now=T + 10_000)["markers"] == 0  # markers are consumed: bounded, no rescans
 
 
+@pytest.mark.parametrize("failure", [Busy("throttled"), Conflict("transaction conflict")])
+def test_reconciler_preserves_failed_expiry_marker(store, monkeypatch, failure):
+    r = store.create("ws_a", INTAKE, OPTS, 0, now=T)
+    sp(store, "018", 2, T)
+    store.confirm("ws_a", r["id"], hold_minutes=5, now=T + 1)
+    store.reconcile(now=T + REPLY_SECONDS)
+    real = store._tx
+
+    def fail(ops):
+        raise failure
+
+    monkeypatch.setattr(store, "_tx", fail)
+    now = T + 301
+    assert store.reconcile(now=now)["markers"] == 0
+    assert store._get_raw("ws_a", r["id"])["state"] == "HELD"
+    assert store.pool("ws_a", "018")["held"] == 2
+    monkeypatch.setattr(store, "_tx", real)
+    assert store.reconcile(now=now)["expired"] == 1
+    assert store.pool("ws_a", "018")["held"] == 0
+    assert store.reconcile(now=now)["markers"] == 0
+
+
+def test_reconciliation_cursor_progresses_past_persistent_failure(store, monkeypatch):
+    first = store.create("ws_a", INTAKE, OPTS, 0, now=T)
+    second = store.create("ws_a", INTAKE, OPTS, 0, now=T + 1)
+    real = store._tx
+
+    def fail_first(ops):
+        if ops[0].get("Update", {}).get("Key", {}).get("sk", {}).get("S") == first["sk"]:
+            raise Busy("first item is throttled")
+        real(ops)
+
+    monkeypatch.setattr(store, "_tx", fail_first)
+    now = T + REPLY_SECONDS + 1
+    assert store.reconcile(now=now, limit=1)["markers"] == 0
+    assert store.reconcile(now=now, limit=1)["expired"] == 1
+    assert store._get_raw("ws_a", second["id"])["state"] == "EXPIRED"
+    assert store._get_raw("ws_a", first["id"])["state"] == "REQUESTED"
+
+
 def test_duplicate_delayed_and_old_attempt_events_change_nothing(store):
     r = store.create("ws_a", INTAKE, OPTS, 0, now=T)
     store.decline("ws_a", r["id"], "full", now=T + 1)
@@ -362,3 +402,20 @@ def test_expiry_racing_a_hold_never_double_counts(store):
     p = store.pool("ws_a", "018")
     assert (p["held"], p["available"]) == (0, 2)
     assert all_events(store, r["id"]).count("expired") == 1
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_sweep_reaches_overdue_hold_after_historical_page(store, legacy):
+    from warmhandoff.referrals import _dump
+
+    r = store.create("ws_a", INTAKE, OPTS, 0, now=T)
+    sp(store, "018", 2, T)
+    store.confirm("ws_a", r["id"], hold_minutes=5, now=T + 1)
+    if legacy:
+        store.client.delete_item(TableName=store.table, Key=_dump({"pk": "WS#ws_a", "sk": f"HOLD#018#{r['id']}"}))
+    for i in range(205):
+        store.client.put_item(TableName=store.table, Item=_dump({
+            "pk": "WS#ws_a", "sk": f"REF#000{i:03}", "state": "ARRIVED",
+        }))
+    assert store.sweep("ws_a", "018", now=T + 301) == 1
+    assert store.pool("ws_a", "018")["held"] == 0

@@ -4,6 +4,7 @@
   "type": "module",
   "description": "Browser checks against a deployed WarmHandoff (not run in CI: they create demo data in a fresh workspace).",
   "scripts": {
+    "smoke": "node smoke.mjs",
     "flow": "node referral-flow.mjs https://warmhandoff.vercel.app .",
     "states": "node states.mjs https://warmhandoff.vercel.app .",
     "maps": "node map-fallback.mjs https://warmhandoff.vercel.app",

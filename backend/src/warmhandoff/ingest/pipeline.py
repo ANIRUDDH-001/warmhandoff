@@ -113,9 +113,9 @@ def snapshot_meta(snap: dict) -> dict:
     """What the publication policy compares. ``page_generated_at`` is not used: DUSIB sets it to the request
     time (D-24), so it says nothing about how new the data is. The per-cell report times do."""
     times = [n["reported_at"] for s in snap["shelters"] for n in s["nights"] if n["reported_at"]]
-    cells = {(s["code"], n["night"]): n["count"] for s in snap["shelters"] for n in s["nights"] if n["count"] is not None}
-    semantic = json.dumps([[s["code"], s["capacity"], [[n["night"], n["count"], n["reported_at"]] for n in s["nights"]]]
-                           for s in sorted(snap["shelters"], key=lambda x: x["code"])], separators=(",", ":"))
+    cells = {(s["code"], n["night"]): (n["count"], n["reported_at"])
+             for s in snap["shelters"] for n in s["nights"] if n["count"] is not None}
+    semantic = json.dumps(sorted(snap["shelters"], key=lambda x: x["code"]), sort_keys=True, separators=(",", ":"))
     return {"last_night": snap["last_night"], "nights": list(snap["nights"]), "frontier": max(times) if times else "",
             "cells": len(cells),
             "semantic_hash": hashlib.sha256(semantic.encode()).hexdigest()[:16], "_cells": cells}
@@ -142,6 +142,14 @@ def publication_decision(old: dict | None, new: dict, old_cells: dict | None) ->
         gone = [k for k in overlap if k not in new["_cells"]]
         if overlap and len(gone) / len(overlap) > MAX_CELL_REGRESSION:
             return "reject", f"partial report: {len(gone)} of {len(overlap)} reported cells missing"
+        for key in overlap:
+            previous = old_cells[key]
+            current = new["_cells"].get(key)
+            if isinstance(previous, tuple) and previous[1]:
+                if current is None:
+                    return "reject", "previously timestamped shelter-night disappeared"
+                if not current[1] or datetime.fromisoformat(current[1]) < datetime.fromisoformat(previous[1]):
+                    return "reject", "older report timestamp for an overlapping shelter-night"
     return "publish", "newer or corrected report"
 
 
@@ -218,12 +226,12 @@ def run(publisher: Publisher, fetcher=fetch, now: float | None = None, force: bo
         sid = fetched_at.astimezone(IST).strftime("%Y%m%dT%H%M") + "-" + digest[:6]
         snap = build_snapshot(report, load_coords(), sid, result.warnings)
         meta = snapshot_meta(snap)
+        # Include metadata in object identity so a coordinate or label correction cannot overwrite a published object.
+        sid = f"{sid}-{meta['semantic_hash'][:8]}"
+        snap["snapshot_id"] = sid
         old_cells = None
-        if cur and "last_night" in cur:
-            try:
-                old_cells = publisher.cells(cur["snapshot_id"])
-            except Exception:  # noqa: BLE001 - lifecycle may have removed it; the night/frontier checks still apply
-                old_cells = None
+        if cur:
+            old_cells = publisher.cells(cur["snapshot_id"])
         action, reason = publication_decision(cur, meta, old_cells)
         if action != "publish" and not (force and action == "skip"):
             log.info(json.dumps({"event": "ingest_" + action, "reason": reason}))

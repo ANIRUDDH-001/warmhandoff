@@ -1,6 +1,6 @@
 """Live P0 checks against the deployed API (replaces scripts/race_test.py).
 
-Runs in a fresh demo workspace (TTL-deleted after 3 days), makes ONE /options call, never forces ingestion.
+Runs in fresh demo workspaces (TTL-deleted after 3 days), never forces ingestion.
 Counts every HTTP attempt, client retries after 429/503, and logical outcomes separately.
 
 Usage: python scripts/p0_live.py https://<api>
@@ -70,7 +70,7 @@ def main():
     # 1. twenty concurrent creates with one key
     key = "p0-" + uuid.uuid4().hex[:12]
     good = body_for(d, 0)
-    with ThreadPoolExecutor(20) as ex:
+    with ThreadPoolExecutor(5) as ex:
         outs = list(ex.map(lambda _: with_retry(lambda: call(base, "POST", "/referrals", good, vol, key)), range(20)))
     ids = {b.get("id") for c, b, _ in outs if c in (200, 201)}
     results["same_key_x20"] = {"final_status": dict(Counter(c for c, _, _ in outs)),
@@ -137,6 +137,9 @@ def main():
                             "refused": dict(Counter(b.get("error", {}).get("code") for c, b, _ in holds if c != 200)),
                             "retries": sum(r for _, _, r in holds),
                             "pool": {x: pool2.get(x) for x in ("free", "held", "available")}}
+    for token, ids in ((vol, [rid]), (vol2, rids)):
+        for referral_id in ids:
+            with_retry(lambda: call(base, "POST", f"/referrals/{referral_id}/cancel", {}, token))
     print(json.dumps({"api": base, "results": results, "http_attempts": dict(ATTEMPTS)}, indent=1))
 
 

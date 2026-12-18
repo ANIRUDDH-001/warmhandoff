@@ -106,7 +106,8 @@ Resources:
       CorsConfiguration:
         AllowOrigins: !Ref AllowedOrigins
         AllowMethods: [GET, POST, PUT, OPTIONS]
-        AllowHeaders: [authorization, content-type, idempotency-key]
+        AllowHeaders: [authorization, content-type, idempotency-key, if-none-match]
+        ExposeHeaders: [retry-after, etag, x-request-id]
         MaxAge: 600
       DefaultRouteSettings:
         ThrottlingBurstLimit: 40

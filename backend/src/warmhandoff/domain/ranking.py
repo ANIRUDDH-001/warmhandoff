@@ -193,6 +193,7 @@ def decide(
     decision_time: datetime,
     router: Router | None = None,
     suit_tolerance_m: float | None = None,
+    excluded_codes: frozenset[str] = frozenset(),
 ) -> Decision:
     """``suit_tolerance_m`` switches on the group-aware hybrid for general referrals (see ``is_general``):
     rank by evidence then travel time, and put a shelter whose label explicitly suits the group first only
@@ -211,6 +212,8 @@ def decide(
     set_aside: list[SetAside] = []
     no_location: list[ShelterFacts] = []
     for s in shelters:
+        if s.code in excluded_codes:
+            continue
         suit = assess(s.name, group)
         if suit.verdict is Verdict.NO:
             set_aside.append(SetAside(s, suit.excluded_reason or "Not suitable"))
@@ -248,7 +251,8 @@ def decide(
             legs = [None] * len(short)
     fallback = StraightLineRouter()
     options: list[Option] = []
-    for (s, su, d, ev), leg in zip(short, legs):
+    for index, (s, su, d, ev) in enumerate(short):
+        leg = legs[index] if index < len(legs) else None
         leg = leg or fallback.legs(pickup, [(s.lat, s.lng)])[0]
         options.append(Option(0, s, su, ev, d, leg))
 

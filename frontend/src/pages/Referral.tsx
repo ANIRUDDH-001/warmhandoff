@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, confirmBody } from "../api";
 import MapView from "../components/Map";
 import { ErrorState, Icon, Loading, Ring, SimTag } from "../components/ui";
 import { categoryName, clock, countdown, minutes, shortName } from "../format";
 import type { RefEvent, Referral } from "../types";
+import { DRAFT } from "./Intake";
+import { usePolling } from "../polling";
 
 const REPLY_S = 180;
 const POLL_MS = 4000;
@@ -30,36 +32,36 @@ export default function ReferralPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [nextConfirmed, setNextConfirmed] = useState(false);
   const [actionErr, setActionErr] = useState<string | null>(null);
-  const live = useRef(true);
+  const [uncertain, setUncertain] = useState(false);
+  const [searchRequired, setSearchRequired] = useState(false);
+  const latest = useRef<Referral | null>(null);
 
   const apply = (x: Referral) => {
+    if (latest.current?.id === x.id && (latest.current.version > x.version ||
+      (latest.current.version === x.version && latest.current.server_time > x.server_time))) return;
+    latest.current = x;
     setR(x);
     setReceivedAt(Date.now());
     setOffline(false);
   };
 
-  const load = useCallback(async () => {
+  const load = usePolling(async (signal) => {
     try {
-      const x = await api.referral(id);
-      if (live.current) apply(x);
+      const x = await api.referral(id, signal);
+      if (!signal.aborted) {
+        apply(x);
+        setErr(null);
+        setUncertain(false);
+      }
+      return x.state === "REQUESTED" || x.state === "HELD" ? POLL_MS : 60000;
     } catch (e) {
-      if (!live.current) return;
-      if (e instanceof ApiError && e.status !== 0 && e.status < 500) setErr(e);
-      else setOffline(true);
+      if (!signal.aborted) {
+        if (e instanceof ApiError && e.status !== 0 && e.status < 500 && e.status !== 429) setErr(e);
+        else setOffline(true);
+      }
+      throw e;
     }
-  }, [id]);
-
-  useEffect(() => {
-    live.current = true;
-    load();
-    const t = setInterval(() => {
-      if (document.visibilityState === "visible") load();
-    }, POLL_MS);
-    return () => {
-      live.current = false;
-      clearInterval(t);
-    };
-  }, [load]);
+  }, true, id);
 
   const left = useCountdown(r, receivedAt);
   // When the clock runs out, ask the server: it expires the referral on read.
@@ -69,6 +71,7 @@ export default function ReferralPage() {
   }, [expiredLocally, load]);
 
   const act = async (action: "cancel" | "fallback" | "extend") => {
+    if (busy || uncertain) return;
     setBusy(action);
     setActionErr(null);
     try {
@@ -79,6 +82,8 @@ export default function ReferralPage() {
       if (action === "fallback") setNextConfirmed(false);
     } catch (e) {
       setActionErr(e instanceof ApiError ? e.message : "Couldn't reach the server. Try again.");
+      if (e instanceof ApiError && e.code === "options_stale") setSearchRequired(true);
+      if (!(e instanceof ApiError) || e.status === 0 || e.status >= 500) setUncertain(true);
       load();
     } finally {
       setBusy(null);
@@ -97,7 +102,14 @@ export default function ReferralPage() {
   const cur = r.current;
   const next = r.options[r.attempt + 1];
   const nextNeeds = !!next && (!!next.needs_confirmation || next.needs_capacity_confirmation !== false);
-  const canFallback = ["DECLINED", "EXPIRED", "CANCELLED"].includes(r.state) && !!next;
+  const canFallback = ["DECLINED", "EXPIRED", "CANCELLED"].includes(r.state) && !!next && !searchRequired;
+  const searchAgain = () => {
+    const people = r.intake.people.map(({ category, wheelchair, deaddiction, unwell }) => ({
+      category, needs: { wheelchair, deaddiction, unwell },
+    }));
+    sessionStorage.setItem(DRAFT, JSON.stringify({ people, pickup: r.intake.pickup, after_referral: r.id }));
+    nav("/new");
+  };
   const total = r.state === "HELD" && r.held_at ? r.expires_at - r.held_at : REPLY_S;
 
   return (
@@ -124,7 +136,7 @@ export default function ReferralPage() {
               <b>They won't arrive before the hold ends.</b> The trip takes about {minutes(cur.eta_s ?? 0)}; the place is held for {countdown(left ?? 0)} more.
               {!r.extension && (
                 <div style={{ marginTop: 8 }}>
-                  <button className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => act("extend")}>{busy === "extend" ? "Asking…" : "Ask for 15 more minutes"}</button>
+                  <button className="btn btn-primary btn-sm" disabled={!!busy || uncertain} onClick={() => act("extend")}>{busy === "extend" ? "Asking…" : "Ask for 15 more minutes"}</button>
                 </div>
               )}
               {r.extension === "requested" && <p style={{ marginTop: 6 }}>Extension requested. Waiting for the shelter.</p>}
@@ -132,7 +144,7 @@ export default function ReferralPage() {
           </div>
         )}
         {r.state === "HELD" && !r.arrival_after_hold && !r.extension && (
-          <button className="btn btn-quiet" disabled={!!busy} onClick={() => act("extend")}>{busy === "extend" ? "Asking…" : "Running late? Ask for 15 more minutes"}</button>
+          <button className="btn btn-quiet" disabled={!!busy || uncertain} onClick={() => act("extend")}>{busy === "extend" ? "Asking…" : "Running late? Ask for 15 more minutes"}</button>
         )}
         {r.state === "HELD" && r.extension === "requested" && !r.arrival_after_hold && <p className="infobox">Extension requested. Waiting for the shelter.</p>}
 
@@ -140,7 +152,7 @@ export default function ReferralPage() {
 
         <div className="row">
           {(r.state === "REQUESTED" || r.state === "HELD") && (
-            <button className="btn btn-danger" disabled={!!busy} onClick={() => confirm("Cancel this referral? A held place will be released.") && act("cancel")}>
+            <button className="btn btn-danger" disabled={!!busy || uncertain} onClick={() => confirm("Cancel this referral? A held place will be released.") && act("cancel")}>
               {busy === "cancel" ? "Cancelling…" : "Cancel referral"}
             </button>
           )}
@@ -161,14 +173,14 @@ export default function ReferralPage() {
             </div>
           )}
           {canFallback && (
-            <button className="btn btn-primary" disabled={!!busy || (nextNeeds && !nextConfirmed)} onClick={() => act("fallback")}>
+            <button className="btn btn-primary" disabled={!!busy || uncertain || (nextNeeds && !nextConfirmed)} onClick={() => act("fallback")}>
               {busy === "fallback" ? "Requesting…" : `Try option ${r.attempt + 2}: ${shortName(next.name)}`}
             </button>
           )}
-          {["DECLINED", "EXPIRED", "CANCELLED"].includes(r.state) && !next && (
+          {["DECLINED", "EXPIRED", "CANCELLED"].includes(r.state) && (!next || searchRequired) && (
             <>
-              <p className="small muted" style={{ flexBasis: "100%" }}>No more options from this search.</p>
-              <button className="btn btn-primary" onClick={() => nav("/new")}>Search again</button>
+              <p className="small muted" style={{ flexBasis: "100%" }}>{searchRequired ? "These options are out of date." : "No more options from this search."}</p>
+              <button className="btn btn-primary" onClick={searchAgain}>Search again</button>
             </>
           )}
           {(r.state === "REQUESTED" || r.state === "HELD") && (

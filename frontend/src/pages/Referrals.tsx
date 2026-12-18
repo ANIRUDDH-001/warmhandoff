@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError, currentWorkspace } from "../api";
 import { Empty, ErrorState, Loading } from "../components/ui";
 import { categoryName, countdown, dateTime, shortName } from "../format";
 import type { Referral } from "../types";
+import { usePolling } from "../polling";
 
 const LABEL: Record<string, string> = {
   REQUESTED: "Waiting for reply",
@@ -18,28 +19,26 @@ export default function ReferralsPage() {
   const [list, setList] = useState<Referral[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const hasWs = !!currentWorkspace();
+  const [cursor, setCursor] = useState<string>();
+  const [nextCursor, setNextCursor] = useState<string>();
 
-  const load = () =>
-    api.referrals().then(
-      (x) => {
+  const load = usePolling(async (signal) => {
+    try {
+      const x = await api.referrals(cursor, signal);
+      if (!signal.aborted) {
         setList(x.referrals);
+        setNextCursor(x.next_cursor);
         setErr(null);
-      },
-      (e) => setErr(e instanceof ApiError ? e.message : "Couldn't load referrals."),
-    );
-
-  useEffect(() => {
-    if (!hasWs) {
-      setList([]);
-      return;
+      }
+      return x.referrals.some((r) => r.state === "REQUESTED" || r.state === "HELD") ? 10000 : 60000;
+    } catch (e) {
+      if (!signal.aborted) setErr(e instanceof ApiError ? e.message : "Couldn't load referrals.");
+      throw e;
     }
-    load();
-    const t = setInterval(load, 10000);
-    return () => clearInterval(t);
-  }, [hasWs]);
+  }, hasWs, cursor);
 
   if (err && !list) return <ErrorState message={err} onRetry={load} />;
-  if (!list) return <Loading label="Loading your referrals…" />;
+  if (!list && hasWs) return <Loading label="Loading your referrals…" />;
 
   return (
     <div className="l-page">
@@ -47,7 +46,7 @@ export default function ReferralsPage() {
         <h1 className="t">My referrals</h1>
         <p className="sub">Referrals in this browser's demo workspace. Other people can't see them.</p>
       </div>
-      {list.length === 0 ? (
+      {!list?.length ? (
         <div className="card">
           <Empty title="No referrals yet" action={<Link className="btn btn-primary" to="/new">Start a referral</Link>}>
             When you request a place at a shelter, it shows up here with its live status.
@@ -71,6 +70,10 @@ export default function ReferralsPage() {
           ))}
         </div>
       )}
+      <div className="row">
+        {cursor && <button className="btn btn-quiet" onClick={() => setCursor(undefined)}>First page</button>}
+        {nextCursor && <button className="btn btn-quiet" onClick={() => setCursor(nextCursor)}>Next page</button>}
+      </div>
     </div>
   );
 }

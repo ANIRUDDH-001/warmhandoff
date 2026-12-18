@@ -259,6 +259,14 @@ def test_partial_router_result_is_mixed():
     shelters = [shelter(str(i), "x (Ladies Shelter)", 50, [1, 1], lat=28.651 + i / 1000) for i in range(3)]
     assert decide(shelters, [W], PICKUP, T0, router=Half()).routing == "mixed"
 
+    class Truncated:
+        def legs(self, o, ds):
+            return [Leg(1000, 120, "road")]
+
+    decision = decide(shelters, [W], PICKUP, T0, router=Truncated())
+    assert decision.routing == "mixed"
+    assert {o.shelter.code for o in decision.options} == {s.code for s in shelters}
+
 
 def test_naive_time_rejected():
     with pytest.raises(ValueError):

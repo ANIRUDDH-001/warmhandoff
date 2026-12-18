@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError, currentWorkspace } from "../api";
 import { Empty, ErrorState, Icon, Loading, SimTag } from "../components/ui";
 import { categoryName, clock, countdown, shortName } from "../format";
 import type { Pool, Referral } from "../types";
+import { usePolling } from "../polling";
 
 const REASONS: [code: string, label: string][] = [
   ["full", "Full tonight"],
@@ -17,29 +18,24 @@ export default function CaretakerPage() {
   const [pools, setPools] = useState<Record<string, Pool>>({});
   const [err, setErr] = useState<string | null>(null);
   const hasWs = !!currentWorkspace();
+  const [cursor, setCursor] = useState<string>();
+  const [nextCursor, setNextCursor] = useState<string>();
 
-  const load = useCallback(
-    () =>
-      api.caretaker.list().then(
-        (x) => {
+  const load = usePolling(async (signal) => {
+      try {
+        const x = await api.caretaker.list(cursor, signal);
+        if (!signal.aborted) {
           setList(x.referrals.filter((r) => r.state === "REQUESTED" || r.state === "HELD"));
           setPools(Object.fromEntries((x.pools ?? []).map((p) => [p.code, p])));
+          setNextCursor(x.next_cursor);
           setErr(null);
-        },
-        (e) => setErr(e instanceof ApiError ? e.message : "Couldn't load requests."),
-      ),
-    [],
-  );
-
-  useEffect(() => {
-    if (!hasWs) {
-      setList([]);
-      return;
-    }
-    load();
-    const t = setInterval(load, 4000);
-    return () => clearInterval(t);
-  }, [hasWs, load]);
+        }
+        return x.referrals.some((r) => r.state === "REQUESTED" || r.state === "HELD") ? 4000 : 12000;
+      } catch (e) {
+        if (!signal.aborted) setErr(e instanceof ApiError ? e.message : "Couldn't load requests.");
+        throw e;
+      }
+  }, hasWs, cursor);
 
   return (
     <div className="l-page">
@@ -55,8 +51,8 @@ export default function CaretakerPage() {
       </div>
 
       {err && !list && <ErrorState message={err} onRetry={load} />}
-      {!list && !err && <Loading label="Loading requests…" />}
-      {list && list.length === 0 && (
+      {!list && !err && hasWs && <Loading label="Loading requests…" />}
+      {(!hasWs || (list && list.length === 0)) && (
         <div className="card">
           <Empty title="No open requests" action={<Link className="btn btn-quiet" to="/new">Make a referral first</Link>}>
             Requests from this browser's demo workspace appear here.
@@ -64,6 +60,10 @@ export default function CaretakerPage() {
         </div>
       )}
       {list?.map((r) => <RequestCard key={r.id + r.version} r={r} pool={pools[r.current.code] ?? null} onChange={load} />)}
+      <div className="row">
+        {cursor && <button className="btn btn-quiet" onClick={() => setCursor(undefined)}>First page</button>}
+        {nextCursor && <button className="btn btn-quiet" onClick={() => setCursor(nextCursor)}>Next page</button>}
+      </div>
     </div>
   );
 }
@@ -74,8 +74,14 @@ function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; on
   const free = draft ?? String(pool ? pool.free : r.places);
   const [minutes, setMinutes] = useState(30);
   const [busy, setBusy] = useState<string | null>(null);
+  const running = useRef(false);
+  const [uncertain, setUncertain] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [left, setLeft] = useState(r.seconds_left ?? 0);
+
+  useEffect(() => {
+    setUncertain(false);
+  }, [r.server_time, pool?.version]);
 
   useEffect(() => {
     const start = Date.now();
@@ -85,6 +91,8 @@ function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; on
   }, [r.seconds_left]);
 
   const run = async (name: string, fn: () => Promise<unknown>) => {
+    if (running.current || uncertain) return;
+    running.current = true;
     setBusy(name);
     setMsg(null);
     try {
@@ -92,7 +100,10 @@ function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; on
       onChange();
     } catch (e) {
       setMsg(e instanceof ApiError ? e.message : "Couldn't reach the server.");
+      if (!(e instanceof ApiError) || e.status === 0 || e.status >= 500) setUncertain(true);
+      onChange();
     } finally {
+      running.current = false;
       setBusy(null);
     }
   };
@@ -132,7 +143,7 @@ function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; on
           <div className="row">
             <label htmlFor={`free-${r.id}`} className="lbl">Empty beds right now</label>
             <input id={`free-${r.id}`} className="textarea" style={{ minHeight: 40, width: 90 }} inputMode="numeric" value={free} onChange={(e) => { if (draft === null) setBase(pool ? pool.version : 0); setDraft(e.target.value); }} />
-            <button className="btn btn-quiet btn-sm" disabled={!!busy || draft === null && !!pool} onClick={savePlaces}>{busy === "places" ? "Saving…" : "Save"}</button>
+            <button className="btn btn-quiet btn-sm" disabled={!!busy || uncertain || draft === null && !!pool} onClick={savePlaces}>{busy === "places" ? "Saving…" : "Save"}</button>
           </div>
           <p className="small muted" aria-live="polite">
             {pool
@@ -146,7 +157,7 @@ function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; on
             </select>
             <button
               className="btn btn-sim"
-              disabled={!!busy || !enough}
+              disabled={!!busy || uncertain || !enough}
               title={!pool ? "Save the number of empty beds first" : !enough ? "Not enough empty beds to hold for this group" : undefined}
               onClick={() => run("confirm", () => api.caretaker.act(r.id, "confirm", { hold_minutes: minutes }))}
             >
@@ -156,7 +167,7 @@ function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; on
           <div className="row">
             <span className="lbl">Or decline:</span>
             {REASONS.map(([reason, label]) => (
-              <button key={reason} className="chip" disabled={!!busy} onClick={() => run("decline", () => api.caretaker.act(r.id, "decline", { reason }))}>{label}</button>
+              <button key={reason} className="chip" disabled={!!busy || uncertain} onClick={() => run("decline", () => api.caretaker.act(r.id, "decline", { reason }))}>{label}</button>
             ))}
           </div>
         </div>
@@ -164,9 +175,9 @@ function RequestCard({ r, pool, onChange }: { r: Referral; pool: Pool | null; on
 
       {r.state === "HELD" && (
         <div className="row" style={{ marginTop: 14 }}>
-          <button className="btn btn-sim" disabled={!!busy} onClick={() => run("arrived", () => api.caretaker.act(r.id, "arrived"))}>{busy === "arrived" ? "Saving…" : "Mark as arrived"}</button>
+          <button className="btn btn-sim" disabled={!!busy || uncertain} onClick={() => run("arrived", () => api.caretaker.act(r.id, "arrived"))}>{busy === "arrived" ? "Saving…" : "Mark as arrived"}</button>
           {r.extension === "requested" && (
-            <button className="btn btn-quiet" disabled={!!busy} onClick={() => run("extend", () => api.caretaker.act(r.id, "extend"))}>Give 15 more minutes</button>
+            <button className="btn btn-quiet" disabled={!!busy || uncertain} onClick={() => run("extend", () => api.caretaker.act(r.id, "extend"))}>Give 15 more minutes</button>
           )}
           {r.extension === "granted" && <span className="small muted">Extension given</span>}
         </div>

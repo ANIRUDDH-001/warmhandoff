@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, ApiError, newIdemKey } from "../api";
+import { api, ApiError, newIdemKey, type Confirm } from "../api";
 import MapView from "../components/Map";
 import type { Numbered } from "../components/MapView";
 import { Empty, Evidence, Fact, Icon } from "../components/ui";
@@ -9,6 +9,8 @@ import type { Decision, IntakeIn, Option } from "../types";
 import { DECISION, DRAFT } from "./Intake";
 
 const USUAL_HOLD_S = 30 * 60;
+const PENDING = "wh.pendingReferral";
+type Pending = { decisionId: string; choice: number; conf: Confirm; key: string };
 
 function load<T>(key: string): T | null {
   try {
@@ -23,8 +25,12 @@ export default function OptionsPage() {
   const nav = useNavigate();
   const [d, setD] = useState(() => load<Decision>(DECISION));
   const intake = useMemo(() => load<IntakeIn>(DRAFT), []);
-  const [pick, setPick] = useState(0);
-  const [confirmed, setConfirmed] = useState(false);
+  const [pending, setPending] = useState(() => {
+    const p = load<Pending>(PENDING);
+    return p?.decisionId === d?.decision_id ? p : null;
+  });
+  const [pick, setPick] = useState(pending?.choice ?? 0);
+  const [confirmed, setConfirmed] = useState(!!pending);
   const [stale, setStale] = useState(false);
 
   // Mark the search stale when its 15 minutes run out. The window is measured on this browser's clock from
@@ -43,7 +49,7 @@ export default function OptionsPage() {
   }, [d]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const idem = useRef(newIdemKey());
+  const submitting = useRef(false);
   const cards = useRef<Record<string, HTMLElement | null>>({});
 
   if (!d || !intake) {
@@ -76,7 +82,6 @@ export default function OptionsPage() {
       setPick(0);
       setConfirmed(false);
       setStale(false);
-      idem.current = newIdemKey();
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Couldn't search again. Try again.");
     } finally {
@@ -85,33 +90,41 @@ export default function OptionsPage() {
   };
 
   const request = async () => {
-    if (!chosen) return;
-    if (expired) return searchAgain();
-    if (needsConfirm && !confirmed) {
+    if (!chosen || submitting.current) return;
+    if (expired && !pending) return searchAgain();
+    if (!pending && needsConfirm && !confirmed) {
       setErr("Tick the box to record what the shelter confirmed (simulated in this demo).");
       const box = document.getElementById("confirm-group");
       box?.scrollIntoView({ behavior: "smooth", block: "center" });
       box?.focus({ preventScroll: true });
       return;
     }
+    submitting.current = true;
     setBusy(true);
     setErr(null);
     try {
-      const conf = needsConfirm && confirmed ? { code: chosen.code, suitability: needsSuit, capacity: needsRoom } : null;
-      const r = await api.createReferral(d.decision_id, pick, conf ?? { code: chosen.code, suitability: false, capacity: false }, idem.current);
+      const operation = pending ?? { decisionId: d.decision_id, choice: pick,
+        conf: { code: chosen.code, suitability: needsSuit && confirmed, capacity: needsRoom && confirmed }, key: newIdemKey() };
+      sessionStorage.setItem(PENDING, JSON.stringify(operation));
+      setPending(operation);
+      const r = await api.createReferral(operation.decisionId, operation.choice, operation.conf, operation.key);
+      sessionStorage.removeItem(PENDING);
       sessionStorage.removeItem(DECISION);
       nav(`/referrals/${r.id}`);
     } catch (e) {
       if (e instanceof ApiError && (e.code === "decision_expired" || e.code === "decision_unknown")) setStale(true);
       setErr(e instanceof ApiError ? e.message : "Couldn't send the request. Try again.");
-      if (!(e instanceof ApiError) || e.status >= 500 || e.status === 0) return; // same key: safe to retry
-      idem.current = newIdemKey();
+      if (!(e instanceof ApiError) || e.status >= 500 || [0, 401, 429].includes(e.status)) return;
+      sessionStorage.removeItem(PENDING);
+      setPending(null);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
 
   const select = (i: number) => {
+    if (pending || submitting.current) return;
     if (i !== pick) setConfirmed(false);
     setPick(i);
     cards.current[opts[i].code]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -119,7 +132,9 @@ export default function OptionsPage() {
 
   const ctaLabel = !chosen
     ? ""
-    : expired
+    : pending
+      ? "Retry the same request"
+      : expired
       ? "Search again with the latest data"
       : d.outcome === "abstain"
         ? `Ask ${shortName(chosen.name)} to confirm`

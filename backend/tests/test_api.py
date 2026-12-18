@@ -44,14 +44,80 @@ def publish(now=FETCH_TIME, html=None, force=False):
     return run(pub, fetcher=lambda: html or FIXTURE.read_text(encoding="utf-8"), now=now, force=force)
 
 
-def call(api, method, path, body=None, token=None, headers=None, now=None, monkeypatch=None):
+def call(api, method, path, body=None, token=None, headers=None, now=None, monkeypatch=None, query=None):
     h = dict(headers or {})
     if token:
         h["Authorization"] = f"Bearer {token}"
     event = {"rawPath": path, "requestContext": {"http": {"method": method}}, "headers": h,
-             "body": json.dumps(body) if body is not None else None}
+             "body": json.dumps(body) if body is not None else None, "queryStringParameters": query}
     r = api.handler(event, None)
     return r["statusCode"], json.loads(r["body"])
+
+
+def test_workspace_pagination_is_scoped_and_complete(env):
+    from warmhandoff import auth
+    from warmhandoff.referrals import _dump
+
+    token = _session(env)
+    ws = auth.verify(token, "volunteer").workspace
+    table = env.store()
+    for i in range(120):
+        rid = f"ref_{i:06}"
+        table.client.put_item(TableName=table.table, Item=_dump({
+            "pk": f"WS#{ws}", "sk": f"REF#{rid}", "id": rid, "state": "ARRIVED", "created_at": i,
+        }))
+    ids = []
+    cursor = None
+    for expected in (50, 50, 20):
+        query = {"limit": "50", **({"cursor": cursor} if cursor else {})}
+        status, page = call(env, "GET", "/referrals", token=token, query=query)
+        assert status == 200 and len(page["referrals"]) == expected
+        ids.extend(r["id"] for r in page["referrals"])
+        cursor = page["next_cursor"]
+        if cursor:
+            assert call(env, "GET", "/referrals", token=_session(env), query={"cursor": cursor})[0] == 400
+    assert cursor is None and len(set(ids)) == 120
+    assert call(env, "GET", "/referrals", token=token, query={"cursor": "garbage"})[0] == 400
+
+
+def test_quota_window_is_atomic_and_recovers(env):
+    now = 1_800_000_000
+    for _ in range(10):
+        env.take_quota("options", now, "ws_test")
+    with pytest.raises(env.ApiError) as err:
+        env.take_quota("options", now, "ws_test")
+    assert err.value.status == 429 and err.value.retry_after == 60
+    env.take_quota("options", now + 60, "ws_test")
+
+
+def test_public_unchanged_response_is_conditional(env):
+    publish()
+    event = {"rawPath": "/city", "requestContext": {"http": {"method": "GET"}}}
+    first = env.handler(event, None)
+    assert first["statusCode"] == 200 and first["headers"]["cache-control"].startswith("public")
+    second = env.handler({**event, "headers": {"if-none-match": first["headers"]["etag"]}}, None)
+    assert second["statusCode"] == 304 and not second["body"]
+
+
+def test_search_again_lineage_expires_and_is_bound_to_intake(env):
+    from warmhandoff.referrals import NotFound
+
+    now = 1_800_000_000
+    intake = env.parse_intake({"people": [{"category": "man"}], "pickup": {"lat": 28.6, "lng": 77.2}})
+    snap = {"snapshot_id": "fixture"}
+    st = env.store()
+    options = [{"code": "018", "name": "one", "suitability": "yes", "evidence_group": 0},
+               {"code": "098", "name": "two", "suitability": "yes", "evidence_group": 0}]
+    r = st.create("ws_a", intake, options, 0, now=now, receipt={"snapshot_id": "fixture", "excluded": ["245"],
+                                                                "exclusion_start": now})
+    st.decline("ws_a", r["id"], "full", now=now + 1)
+    assert env._already_asked("ws_a", r["id"], snap, now + 2, intake) == (["018", "245"], now)
+    changed = {**intake, "pickup": {"lat": 28.7, "lng": 77.2}}
+    assert env._already_asked("ws_a", r["id"], snap, now + 2, changed)[0] == []
+    assert env._already_asked("ws_a", r["id"], {"snapshot_id": "new"}, now + 2, intake)[0] == []
+    assert env._already_asked("ws_a", r["id"], snap, now + 3601, intake)[0] == []
+    with pytest.raises(NotFound):
+        env._already_asked("ws_b", r["id"], snap, now + 2, intake)
 
 
 # ---------- ingest ----------

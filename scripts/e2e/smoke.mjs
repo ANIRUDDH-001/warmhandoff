@@ -1,0 +1,177 @@
+// Local browser regression: fixture-backed, no AWS or DUSIB calls. Run after npm ci in frontend and scripts/e2e.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const base = "http://127.0.0.1:4173";
+const fixture = JSON.parse(await readFile(new URL("../../backend/eval/data/20261217T1809-9e6331.json", import.meta.url), "utf8"));
+const { snapshot_id, source, page_generated_at, fetched_at, last_night, summary, shelters } = fixture;
+const meta = { snapshot_id, source, page_generated_at, fetched_at, last_night };
+const last = (s) => s.nights.findLast(n => n.count !== null && n.reported_at) ?? { count: null, night: null, reported_at: null };
+const city = { ...meta, summary, ingest: null, shelters: shelters.map(s => ({ ...s, last: last(s), last_night_count: s.nights.at(-1).count })) };
+const selected = [shelters.find(s => s.code === "018"), shelters.find(s => s.code === "098")];
+
+const server = spawn(process.execPath, [root + "frontend/node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", "4173"], {
+  cwd: root + "frontend", env: { ...process.env, VITE_API_URL: base + "/api", VITE_MAP_KEY: "" }, stdio: "ignore",
+});
+
+async function ready() {
+  for (let i = 0; i < 100; i++) {
+    try { if ((await fetch(base)).ok) return; } catch { /* starting */ }
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error("Local Vite server did not start");
+}
+
+async function run(browser, viewport) {
+  const context = await browser.newContext({ viewport });
+  const page = await context.newPage();
+  let intake, referral, pool, activeRequests = 0, maxRequests = 0, createCount = 0;
+  let failRead = false, putConflict = true, afterReferral;
+  const keys = new Set();
+  const now = Math.floor(Date.now() / 1000);
+  const options = selected.map((s, i) => ({ ...s, rank: i + 1, evidence_group: i, needs_capacity_confirmation: i === 1,
+    suitability: { verdict: "unknown", checks: [{ subject: "group", verdict: "unknown", reason: "Ask the shelter" }] },
+    evidence: { tier: i ? "B" : "A", last_count: last(s).count, last_night: last(s).night,
+      last_reported_at: last(s).reported_at, over_capacity_recently: false, had_room: true },
+    travel: { meters: 2700, seconds: 540, source: "estimate" }, approx_location: s.coord_source === "geocoded" }));
+  const refOptions = options.map(o => ({ code: o.code, name: o.name, lat: o.lat, lng: o.lng, eta_s: 540,
+    evidence_tier: o.evidence.tier, suitability: "unknown", needs_confirmation: true, needs_capacity_confirmation: o.needs_capacity_confirmation,
+    to_confirm: ["Ask the shelter"] }));
+  const emit = (state, event, extra = {}) => {
+    referral = { ...referral, ...extra, state, version: (referral?.version ?? 0) + 1, server_time: now,
+      events: [...(referral?.events ?? []), { type: event, at: now, actor: "caretaker", detail: {}, simulated: true }] };
+  };
+  await page.route("**/api/**", async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const path = url.pathname.slice(4);
+    const method = req.method();
+    const body = req.postDataJSON() ?? {};
+    const respond = (data, status = 200) => route.fulfill({ status, json: data });
+    if (path === "/city") return respond(city);
+    if (path.startsWith("/shelters/")) {
+      const s = shelters.find(s => s.code === path.split("/").at(-1));
+      return respond({ ...meta, shelter: s, last: last(s) });
+    }
+    if (path === "/sessions" || path === "/sessions/caretaker") return respond({ token: "fixture", workspace: "ws_fixture" }, 201);
+    if (path === "/options") {
+      afterReferral = body.after_referral;
+      intake = { group_size: body.people.length, pickup: body.pickup, people: body.people.map(p => ({ category: p.category, ...p.needs })) };
+      return respond({ ...meta, intake, options, decision_id: "dec_fixture", decision_expires_at: now + 900,
+        decision_time: new Date(now * 1000).toISOString(), latest_night: last_night, outcome: "confirm_first", routing: "estimate",
+        notes: [], set_aside: [], set_aside_count: 0, no_location_count: 0 });
+    }
+    if (path === "/referrals" && method === "POST") {
+      createCount++;
+      keys.add(req.headers()["idempotency-key"]);
+      assert.equal(body.confirmed_suitability, true);
+      if (!referral) {
+        referral = { id: "ref_fixture", intake, places: 1, options: refOptions, current: refOptions[0], attempt: 0,
+          created_at: now, updated_at: now, expires_at: now + 180, seconds_left: 180 };
+        emit("REQUESTED", "requested");
+      }
+      if (createCount === 1) return route.abort(); // response lost after commit
+      return respond(referral, 201);
+    }
+    if (path === "/referrals" || path === "/caretaker/referrals") {
+      return respond({ referrals: referral ? [referral] : [], pools: pool ? [pool] : [], server_time: now,
+        next_cursor: url.searchParams.has("cursor") ? null : "fixture-next" });
+    }
+    if (path.startsWith("/caretaker/places/")) {
+      if (putConflict) {
+        putConflict = false;
+        return respond({ error: { code: "pool_changed", message: "Count changed. Check the new numbers." } }, 409);
+      }
+      pool = { code: selected[0].code, free: body.free, held: 0, available: body.free, version: 1, updated_at: now };
+      return respond({ pool });
+    }
+    if (path === "/referrals/ref_fixture") {
+      activeRequests++;
+      maxRequests = Math.max(maxRequests, activeRequests);
+      try {
+        if (failRead) return await route.abort();
+        await new Promise(resolve => setTimeout(resolve, 100));
+        return await respond(referral);
+      } finally { activeRequests--; }
+    }
+    if (path.endsWith("/confirm")) emit("HELD", "held", { held_at: now, seconds_left: 1800, expires_at: now + 1800 });
+    else if (path.endsWith("/extend")) emit("HELD", path.startsWith("/caretaker") ? "extension_granted" : "extension_requested",
+      { extension: path.startsWith("/caretaker") ? "granted" : "requested" });
+    else if (path.endsWith("/arrived")) emit("ARRIVED", "arrived", { seconds_left: undefined });
+    else if (path.endsWith("/decline")) emit("DECLINED", "declined", { seconds_left: undefined });
+    else if (path.endsWith("/fallback")) emit("REQUESTED", "fallback", { attempt: 1, current: refOptions[1], seconds_left: 180 });
+    else throw new Error(`Unhandled fixture request ${path}`);
+    return respond(referral);
+  });
+
+  try {
+    await page.goto(base);
+    await page.getByRole("heading", { name: "Tonight in Delhi" }).waitFor();
+    await page.getByRole("textbox", { name: "Search shelters" }).fill("018");
+    await page.getByRole("button", { name: /Community Hall.*Regharpura/ }).click();
+    await page.getByRole("heading", { name: "Shelter 018" }).waitFor();
+    await page.goto(base + "/new");
+    await page.getByRole("radio", { name: "Woman", exact: true }).first().click();
+    await page.getByRole("button", { name: "Kashmere Gate ISBT" }).click();
+    await page.locator("button.btn-primary:visible", { hasText: "Find shelters" }).first().click();
+    await page.waitForURL(/\/options/);
+    await page.locator(".confirmbox input").check();
+    await page.locator("button.btn-primary:visible", { hasText: /Request a place/ }).first().click();
+    await page.waitForURL(/\/referrals\/ref_fixture/);
+    assert.equal(createCount, 2);
+    assert.equal(keys.size, 1);
+    await page.goto(base + "/caretaker");
+    await page.locator(".ct-card").first().waitFor();
+    await page.locator("input[inputmode=numeric]").fill("4");
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByText(/Count changed/).waitFor();
+    await page.locator("input[inputmode=numeric]").fill("4");
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByText(/4 empty/).waitFor();
+    await page.getByRole("button", { name: "Hold 1 place" }).click();
+    await page.getByText(/Held until/).waitFor();
+    await page.goto(base + "/referrals/ref_fixture");
+    await page.getByRole("button", { name: /Ask for 15 more minutes/i }).click();
+    await page.getByText(/Extension requested/).first().waitFor();
+    await page.goto(base + "/caretaker");
+    await page.getByRole("button", { name: "Give 15 more minutes" }).click();
+    await page.getByRole("button", { name: "Mark as arrived" }).click();
+    await page.goto(base + "/referrals/ref_fixture");
+    await page.getByText(/Arrived/i).first().waitFor();
+    await page.goto(base + "/referrals");
+    await page.getByRole("button", { name: "Next page" }).click();
+    await page.getByRole("button", { name: "First page" }).waitFor();
+    emit("DECLINED", "declined", { attempt: 0, current: refOptions[0] });
+    await page.goto(base + "/referrals/ref_fixture");
+    await page.locator(".confirmbox input").check();
+    await page.getByRole("button", { name: /Try option 2/ }).click();
+    await page.getByRole("heading", { name: /Yamuna Bazar/ }).waitFor();
+    failRead = true;
+    await page.reload();
+    await page.waitForTimeout(1000);
+    failRead = false;
+    await page.reload();
+    await page.getByRole("heading", { name: /Yamuna Bazar/ }).waitFor();
+    emit("DECLINED", "declined");
+    await page.reload();
+    await page.getByRole("button", { name: "Search again" }).click();
+    await page.locator("button.btn-primary:visible", { hasText: "Find shelters" }).first().click();
+    await page.waitForURL(/\/options/);
+    assert.equal(afterReferral, "ref_fixture");
+    assert.equal(maxRequests, 1);
+    console.log(`Passed fixture-backed smoke at ${viewport.width}×${viewport.height}`);
+  } finally { await context.close(); }
+}
+
+try {
+  await ready();
+  const browser = await chromium.launch(process.env.CHROME_CHANNEL ? { channel: process.env.CHROME_CHANNEL } : {});
+  try {
+    await run(browser, { width: 1280, height: 800 });
+    await run(browser, { width: 390, height: 844 });
+  } finally { await browser.close(); }
+} finally { server.kill(); }

@@ -34,8 +34,8 @@ function loadDraft(): IntakeIn {
   try {
     const d = sessionStorage.getItem(DRAFT);
     if (d) {
-      const { people, pickup } = JSON.parse(d) as IntakeIn;
-      return { people, pickup };
+      const { people, pickup, after_referral } = JSON.parse(d) as IntakeIn;
+      return { people, pickup, after_referral };
     }
   } catch {
     /* ignore */

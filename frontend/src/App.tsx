@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, currentWorkspace, resetWorkspace } from "./api";
 import type { City } from "./types";
@@ -11,6 +11,7 @@ import ReferralPage from "./pages/Referral";
 import ReferralsPage from "./pages/Referrals";
 import CaretakerPage from "./pages/Caretaker";
 import AboutPage from "./pages/About";
+import { usePolling } from "./polling";
 
 interface CityState {
   city: City | null;
@@ -23,15 +24,17 @@ export const useCity = () => useContext(CityCtx);
 function CityProvider({ children }: { children: ReactNode }) {
   const [city, setCity] = useState<City | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = useCallback(() => {
+  const load = usePolling(async (signal) => {
     setError(null);
-    api.city().then(setCity, (e: Error) => setError(e.message));
-  }, []);
-  useEffect(() => {
-    load();
-    const t = setInterval(load, 5 * 60 * 1000);
-    return () => clearInterval(t);
-  }, [load]);
+    try {
+      const fresh = await api.city(signal);
+      if (!signal.aborted) setCity(fresh);
+      return 5 * 60 * 1000;
+    } catch (e) {
+      if (!signal.aborted) setError((e as Error).message);
+      throw e;
+    }
+  });
   return <CityCtx.Provider value={{ city, error, reload: load }}>{children}</CityCtx.Provider>;
 }
 

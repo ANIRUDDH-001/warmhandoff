@@ -14,8 +14,12 @@ intake details, notes, tokens or pickup points.
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -25,7 +29,7 @@ from typing import Any
 from . import auth
 from .domain.ranking import Decision, NightCount, ShelterFacts, StraightLineRouter, decide
 from .domain.suitability import Category, Person
-from .referrals import DECLINE_REASONS, MAX_PLACES, Busy, Confirmation, Conflict, NotFound, Replay, Store, request_hash
+from .referrals import DECLINE_REASONS, MAX_PLACES, Busy, Confirmation, Conflict, NotFound, Replay, Store, _dump, request_hash
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -33,15 +37,16 @@ log.setLevel(logging.INFO)
 DELHI = (28.35, 28.95, 76.80, 77.40)
 MAX_PEOPLE = 8
 NEEDS = ("wheelchair", "deaddiction", "unwell")
-POLICY_VERSION = "2026-12-18.p0"  # ranking D-40 unchanged; suitability D-44 (de-addiction), D-45 (wheelchair)
+POLICY_VERSION = "2026-12-18.p1"  # D-40 ranking and D-44/D-45 suitability, bounded search lineage
 LEGACY_REASONS = {v: k for k, v in DECLINE_REASONS.items()} | {"Doesn't suit this group": "cannot_take_group"}
 TRI = ("yes", "no", "unknown")
 
 
 class ApiError(Exception):
-    def __init__(self, status: int, code: str, message: str):
+    def __init__(self, status: int, code: str, message: str, retry_after: int | None = None):
         super().__init__(message)
         self.status, self.code, self.message = status, code, message
+        self.retry_after = retry_after
 
 
 # ---------- AWS clients and caches (per container) ----------
@@ -54,7 +59,8 @@ def client(name: str):
         import boto3
         from botocore.config import Config
 
-        cfg = Config(connect_timeout=2, read_timeout=5, retries={"max_attempts": 2, "mode": "standard"})
+        cfg = (Config(connect_timeout=1, read_timeout=3, retries={"total_max_attempts": 1, "mode": "standard"})
+               if name == "geo-routes" else Config(connect_timeout=2, read_timeout=5, retries={"max_attempts": 2, "mode": "standard"}))
         _clients[name] = boto3.client(name, config=cfg)
     return _clients[name]
 
@@ -92,6 +98,33 @@ def store() -> Store:
     return Store(client("dynamodb"), os.environ["TABLE"], schedule=schedule_expiry)
 
 
+def take_quota(action: str, now: float, workspace: str | None = None) -> None:
+    """Fixed windows, counted atomically across Lambda containers; TTL only cleans expired counters."""
+    st = store()
+    limits = [("global", 3600, 300)] if action == "options" else [("global", 60, 30)]
+    if workspace:
+        limits.append((workspace, 60, 10))
+    ops = []
+    waits = []
+    for scope, period, limit in limits:
+        window = int(now) // period * period
+        waits.append(window + period - int(now))
+        ops.append({"Update": {"TableName": st.table,
+                               "Key": _dump({"pk": f"QUOTA#{action}#{scope}", "sk": str(window)}),
+                               "UpdateExpression": "SET #n = if_not_exists(#n, :zero) + :one, #ttl = :ttl",
+                               "ConditionExpression": "attribute_not_exists(#n) OR #n < :limit",
+                               "ExpressionAttributeNames": {"#n": "count", "#ttl": "ttl"},
+                               "ExpressionAttributeValues": _dump({":zero": 0, ":one": 1, ":limit": limit,
+                                                                   ":ttl": window + period + 3600})}})
+    try:
+        st._tx(ops)
+    except Conflict as e:
+        if not e.failed:
+            raise
+        wait = max(waits[i] for i in e.failed)
+        raise ApiError(429, "rate_limit", "Too many requests. Try again after the limit resets.", wait) from e
+
+
 def schedule_expiry(ws: str, rid: str, at: int, seq: int = 1) -> None:
     """One-time backstop schedule; deletes itself after it runs (minute precision)."""
     if not os.environ.get("EXPIRY_ARN"):
@@ -120,17 +153,31 @@ class LocationRouter:
     def legs(self, origin, dests):
         from .domain.ranking import Leg
 
-        r = client("geo-routes").calculate_route_matrix(
-            Origins=[{"Position": [origin[1], origin[0]]}],
-            Destinations=[{"Position": [d[1], d[0]]} for d in dests],
-            RoutingBoundary={"Unbounded": True}, TravelMode="Car",
-        )
+        start = time.monotonic()
+        try:
+            r = client("geo-routes").calculate_route_matrix(
+                Origins=[{"Position": [origin[1], origin[0]]}],
+                Destinations=[{"Position": [d[1], d[0]]} for d in dests],
+                RoutingBoundary={"Unbounded": True}, TravelMode="Car",
+            )
+            cells = r["RouteMatrix"][0]
+            if len(cells) != len(dests):
+                raise ValueError("incomplete matrix")
+        except Exception as e:
+            log.warning(json.dumps({"event": "routing_fallback", "category": type(e).__name__,
+                                    "ms": int((time.monotonic() - start) * 1000)}))
+            return [None] * len(dests)
         out = []
-        for cell in r["RouteMatrix"][0]:
-            if "Error" in cell or "Duration" not in cell:
+        for cell in cells:
+            try:
+                distance, duration = float(cell["Distance"]), float(cell["Duration"])
+                if "Error" in cell or not all(math.isfinite(x) and x >= 0 for x in (distance, duration)):
+                    raise ValueError
+                out.append(Leg(distance, duration, "road"))
+            except (KeyError, TypeError, ValueError):
                 out.append(None)
-            else:
-                out.append(Leg(float(cell["Distance"]), float(cell["Duration"]), "road"))
+        log.info(json.dumps({"event": "routing", "destinations": len(dests), "fallback": out.count(None),
+                             "ms": int((time.monotonic() - start) * 1000)}))
         return out
 
 
@@ -243,16 +290,16 @@ def options(ws: str, body: dict, now: float) -> dict:
     intake = parse_intake(body)
     snap = current_snapshot(now)
     pickup = (intake["pickup"]["lat"], intake["pickup"]["lng"])
-    excluded = _already_asked(ws, body.get("after_referral"), snap, now)
-    d = decide([_facts(s) for s in snap["shelters"] if s["code"] not in excluded], group_of(intake), pickup,
-               datetime.fromtimestamp(now, timezone.utc), router=router())
+    excluded, exclusion_start = _already_asked(ws, body.get("after_referral"), snap, now, intake)
+    d = decide([_facts(s) for s in snap["shelters"]], group_of(intake), pickup,
+               datetime.fromtimestamp(now, timezone.utc), router=router(), excluded_codes=frozenset(excluded))
     out = decision_json(d)
     if excluded:
         names = {s["code"]: s["name"] for s in snap["shelters"]}
         out["set_aside"] = [{"code": c, "name": names.get(c, c), "reason": "Already asked for this group tonight"}
                             for c in excluded] + out["set_aside"]
         out["set_aside_count"] += len(excluded)
-        out["notes"].append("Shelters already asked in your last referral are left out until DUSIB publishes a newer report.")
+        out["notes"].append("Shelters already asked for this group are left out for up to an hour, or until the report changes.")
     approx = {s["code"] for s in snap["shelters"] if s.get("coord_source") == "geocoded"}
     for o in out["options"]:
         o["approx_location"] = o["code"] in approx
@@ -264,6 +311,7 @@ def options(ws: str, body: dict, now: float) -> dict:
                "latest_night": out["latest_night"], "decision_time": out["decision_time"], "routing": out["routing"],
                "outcome": out["outcome"], "candidates": [o["code"] for o in out["options"]],
                "unverified_nearby": [a["code"] for a in out["unverified_nearby"]], "excluded": sorted(excluded),
+               "exclusion_start": exclusion_start,
                "notes": out["notes"]}
     saved = store().save_decision(ws, intake, [referral_option(o) for o in out["options"]], out["outcome"], now,
                                   receipt=receipt)
@@ -271,17 +319,21 @@ def options(ws: str, body: dict, now: float) -> dict:
     return {**_meta(snap), "intake": intake, "decision_id": saved["id"], "decision_expires_at": saved["expires_at"], **out}
 
 
-def _already_asked(ws: str, rid: Any, snap: dict, now: float) -> list[str]:
+def _already_asked(ws: str, rid: Any, snap: dict, now: float, intake: dict) -> tuple[list[str], int]:
     """Shelters tried in the volunteer's previous referral, left out of a new search while no newer DUSIB
     report exists (so the volunteer is not sent straight back to shelters that just declined or didn't reply)."""
     if rid is None:
-        return []
+        return [], int(now)
     if not isinstance(rid, str) or not re.fullmatch(r"ref_[\w-]{6,20}", rid):
         raise ApiError(400, "invalid_referral", "after_referral must be a referral id.")
     r = store().get(ws, rid, now, with_events=False)  # NotFound -> 404; workspace-scoped
-    if (r.get("receipt") or {}).get("latest_night") not in (None, snap["last_night"]):
-        return []  # newer evidence: everyone is back in
-    return [c for c in r.get("tried", [r["current"]["code"]])]
+    receipt = r.get("receipt") or {}
+    started = int(receipt.get("exclusion_start", r["created_at"]))
+    if r["intake"] != intake or now - started > 3600 or r["state"] not in ("DECLINED", "EXPIRED", "CANCELLED"):
+        return [], int(now)
+    if receipt.get("snapshot_id") != snap["snapshot_id"]:
+        return [], int(now)  # newer evidence: everyone is back in
+    return sorted(set(receipt.get("excluded", [])) | set(r.get("tried", [r["current"]["code"]]))), started
 
 
 def referral_option(o: dict) -> dict:
@@ -392,6 +444,7 @@ _ROUTES = [
     ("POST", r"/referrals", "create"),
     ("GET", r"/referrals", "list"),
     ("GET", r"/referrals/(?P<rid>ref_[\w-]{6,20})", "get"),
+    ("GET", r"/referrals/(?P<rid>ref_[\w-]{6,20})/events", "events"),
     ("POST", r"/referrals/(?P<rid>ref_[\w-]{6,20})/(?P<act>cancel|fallback|extend)", "vol_action"),
     ("GET", r"/caretaker/referrals", "ct_list"),
     ("PUT", r"/caretaker/places/(?P<code>[0-9A-Za-z]{1,6})", "ct_places"),
@@ -399,11 +452,11 @@ _ROUTES = [
 ]
 
 
-def route(method: str, path: str, headers: dict, body: dict, now: float) -> tuple[int, dict]:
+def route(method: str, path: str, headers: dict, body: dict, now: float, query: dict | None = None) -> tuple[int, dict]:
     for m, pattern, name in _ROUTES:
         match = re.fullmatch(pattern, path)
         if match and m == method:
-            return dispatch(name, match.groupdict(), headers, body, now)
+            return dispatch(name, match.groupdict(), headers, body, now, query or {})
     raise ApiError(404, "not_found", "No such endpoint.")
 
 
@@ -416,7 +469,34 @@ def _session(headers: dict, role: str) -> auth.Session:
         raise ApiError(401, "unauthorised", str(e)) from e
 
 
-def dispatch(name: str, p: dict, headers: dict, body: dict, now: float) -> tuple[int, dict]:
+def _page_cursor(scope: str, sk: str | None) -> str | None:
+    if not sk:
+        return None
+    data = base64.urlsafe_b64encode(sk.encode()).decode().rstrip("=")
+    signature = hmac.new(auth.signing_key(), f"page:{scope}:{data}".encode(), hashlib.sha256).hexdigest()
+    return f"{data}.{signature}"
+
+
+def _page_params(query: dict, scope: str, prefix: str) -> tuple[int, str | None]:
+    try:
+        limit = int(query.get("limit", 50))
+        if not 1 <= limit <= 100 or set(query) - {"limit", "cursor"}:
+            raise ValueError
+        cursor = query.get("cursor")
+        if cursor is None:
+            return limit, None
+        if not isinstance(cursor, str) or len(cursor) > 250:
+            raise ValueError
+        data, _ = cursor.split(".", 1)
+        sk = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode()
+        if not sk.startswith(prefix) or not hmac.compare_digest(cursor, _page_cursor(scope, sk) or ""):
+            raise ValueError
+        return limit, sk
+    except (ValueError, TypeError, UnicodeError) as e:
+        raise ApiError(400, "invalid_page", "Invalid page limit or cursor.") from e
+
+
+def dispatch(name: str, p: dict, headers: dict, body: dict, now: float, query: dict | None = None) -> tuple[int, dict]:
     if name == "health":
         return 200, {"ok": True, "time": int(now)}
     if name == "city":
@@ -424,6 +504,7 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float) -> tuple
     if name == "shelter":
         return 200, shelter(p["code"], now)
     if name == "session":
+        take_quota("sessions", now)
         ws = auth.new_workspace()
         return 201, {"token": auth.issue(ws, "volunteer"), "workspace": ws, "role": "volunteer"}
     if name == "caretaker_session":
@@ -431,10 +512,12 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float) -> tuple
         return 201, {"token": auth.issue(s.workspace, "caretaker"), "workspace": s.workspace, "role": "caretaker",
                      "simulated": True}
     if name == "options":
-        return 200, options(_session(headers, "volunteer").workspace, body, now)
+        ws = _session(headers, "volunteer").workspace
+        take_quota("options", now, ws)
+        return 200, options(ws, body, now)
 
     st = store()
-    if name in ("create", "list", "get", "vol_action"):
+    if name in ("create", "list", "get", "events", "vol_action"):
         ws = _session(headers, "volunteer").workspace
         if name == "create":
             key = headers.get("idempotency-key", "")
@@ -445,7 +528,15 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float) -> tuple
             except Replay as e:
                 return 200, ref_view(st.get(ws, e.rid, now), now)
         if name == "list":
-            return 200, {"referrals": [ref_view(r, now) for r in st.list(ws, now)], "server_time": int(now)}
+            limit, after = _page_params(query or {}, f"{ws}:volunteer", "REF#")
+            refs, cursor = st.list_page(ws, limit, after, now)
+            return 200, {"referrals": [ref_view(r, now) for r in refs], "server_time": int(now),
+                         "next_cursor": _page_cursor(f"{ws}:volunteer", cursor)}
+        if name == "events":
+            scope = f"{ws}:{p['rid']}:events"
+            limit, after = _page_params(query or {}, scope, "EV#")
+            events, cursor = st.events_page(ws, p["rid"], limit, after)
+            return 200, {"events": events, "next_cursor": _page_cursor(scope, cursor)}
         if name == "get":
             return 200, ref_view(st.get(ws, p["rid"], now), now)
         if p["act"] == "fallback":
@@ -459,9 +550,12 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float) -> tuple
 
     ws = _session(headers, "caretaker").workspace
     if name == "ct_list":
-        refs = [ref_view(r, now) for r in st.list(ws, now)]
+        scope = f"{ws}:caretaker"
+        limit, after = _page_params(query or {}, scope, "REF#")
+        page, cursor = st.list_page(ws, limit, after, now)
+        refs = [ref_view(r, now) for r in page]
         return 200, {"referrals": refs, "pools": st.pools(ws, now), "simulated": True, "server_time": int(now),
-                     "decline_reasons": DECLINE_REASONS}
+                     "decline_reasons": DECLINE_REASONS, "next_cursor": _page_cursor(scope, cursor)}
     if name == "ct_places":
         _only(body, {"free", "version"})
         free, ver = body.get("free"), body.get("version")
@@ -502,10 +596,13 @@ def handler(event, context):
     now = time.time()
     http = (event.get("requestContext") or {}).get("http") or {}
     method, path = http.get("method", "GET"), event.get("rawPath", "/")
+    request_id = (event.get("requestContext") or {}).get("requestId") or getattr(context, "aws_request_id", None)
+    endpoint = next((name for m, pattern, name in _ROUTES if m == method and re.fullmatch(pattern, path)), "unknown")
     headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
     if method == "OPTIONS":  # CORS preflight; API Gateway adds the Access-Control headers
         return {"statusCode": 204, "headers": {"cache-control": "no-store"}, "body": ""}
     status, payload = 500, {"error": {"code": "internal", "message": "Something went wrong. Try again."}}
+    retry_after = None
     try:
         raw = event.get("body") or ""
         if event.get("isBase64Encoded"):
@@ -517,16 +614,17 @@ def handler(event, context):
         body = json.loads(raw) if raw else {}
         if not isinstance(body, dict):
             raise ApiError(400, "invalid_json", "Send a JSON object.")
-        status, payload = route(method, path, headers, body, now)
+        status, payload = route(method, path, headers, body, now, event.get("queryStringParameters"))
     except json.JSONDecodeError:
         status, payload = 400, {"error": {"code": "invalid_json", "message": "Send a JSON object."}}
     except ApiError as e:
         status, payload = e.status, {"error": {"code": e.code, "message": e.message}}
+        retry_after = e.retry_after
     except Conflict as e:
         status, payload = 409, {"error": {"code": e.code, "message": str(e), **({"detail": e.detail} if e.detail else {})}}
     except Busy as e:  # expected contention or throttling, not an application failure
         status, payload = 503, {"error": {"code": "busy", "message": str(e)}}
-        log.warning(json.dumps({"route": re.sub(r"ref_[\w-]+", "ref_*", path), "event": "busy"}))
+        log.warning(json.dumps({"route": endpoint, "event": "busy", "request_id": request_id}))
     except NotFound:
         status, payload = 404, {"error": {"code": "not_found", "message": "No such referral in this session."}}
     except Exception as e:  # noqa: BLE001
@@ -535,14 +633,26 @@ def handler(event, context):
         if isinstance(e, ClientError) and e.response.get("Error", {}).get("Code") in (
                 "ThrottlingException", "ProvisionedThroughputExceededException", "RequestLimitExceeded"):
             status, payload = 503, {"error": {"code": "busy", "message": "The service is busy. Retry."}}
-            log.warning(json.dumps({"event": "throttled", "error": e.response["Error"]["Code"]}))
+            log.warning(json.dumps({"event": "throttled", "error": e.response["Error"]["Code"], "request_id": request_id}))
         else:
-            log.error(json.dumps({"route": re.sub(r"ref_[\w-]+", "ref_*", path), "method": method,
+            log.error(json.dumps({"route": endpoint, "method": method, "request_id": request_id,
                                   "error": type(e).__name__}))
-    log.info(json.dumps({"route": re.sub(r"ref_[\w-]+", "ref_*", path), "method": method, "status": status,
-                         "ms": int((time.time() - now) * 1000)}))
-    return {"statusCode": status, "headers": {"content-type": "application/json", "cache-control": "no-store"},
-            "body": json.dumps(payload, default=str)}
+    response_headers = {"content-type": "application/json", "cache-control": "no-store"}
+    if retry_after:
+        response_headers["retry-after"] = str(retry_after)
+    if request_id:
+        response_headers["x-request-id"] = request_id
+        if status >= 400:
+            payload["error"]["request_id"] = request_id
+    body = json.dumps(payload, default=str)
+    if status == 200 and endpoint in ("city", "shelter"):
+        tag = '"' + hashlib.sha256(body.encode()).hexdigest() + '"'
+        response_headers.update({"etag": tag, "cache-control": "public, max-age=60, must-revalidate"})
+        if tag in [x.strip() for x in headers.get("if-none-match", "").split(",")]:
+            status, body = 304, ""
+    log.info(json.dumps({"route": endpoint, "method": method, "status": status, "request_id": request_id,
+                         "error": payload.get("error", {}).get("code"), "ms": int((time.time() - now) * 1000)}))
+    return {"statusCode": status, "headers": response_headers, "body": body}
 
 
 def expiry_handler(event, context):
@@ -554,5 +664,6 @@ def expiry_handler(event, context):
         return out
     seq = event.get("attempt_seq")
     r = st.expire_due(str(event.get("ws", "")), str(event.get("rid", "")),
-                      attempt_seq=seq if _int(seq) else None)
+                      attempt_seq=seq if _int(seq) else None,
+                      deadline=event["at"] if _int(event.get("at")) else None)
     return {"state": r["state"] if r else None}

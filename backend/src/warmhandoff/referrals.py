@@ -61,7 +61,8 @@ DECLINE_REASONS = {
     "needs_not_met": "Can't meet this group's needs",
     "closed": "Closed tonight",
 }
-SWEEP_LIMIT = 200  # referrals per workspace looked at when releasing overdue holds (demo scale)
+SWEEP_LIMIT = 200  # page size for legacy workspace queries
+MAX_SWEEP_PAGES = 10  # fail closed under extreme history instead of silently missing holds
 DUE_BATCH = 100  # markers handled per reconciler run
 
 _ser, _de = TypeSerializer(), TypeDeserializer()
@@ -219,6 +220,32 @@ class Store:
             out.append(item)
         return sorted(out, key=lambda r: r["created_at"], reverse=True)
 
+    def list_page(self, ws: str, limit: int, after: str | None, now: float) -> tuple[list[dict], str | None]:
+        pk = f"WS#{ws}"
+        start = {"ExclusiveStartKey": _dump({"pk": pk, "sk": after})} if after else {}
+        resp = self.client.query(TableName=self.table, KeyConditionExpression="pk = :pk AND begins_with(sk, :p)",
+                                 ExpressionAttributeValues=_dump({":pk": pk, ":p": "REF#"}),
+                                 Limit=limit, ConsistentRead=True, **start)
+        out = []
+        for raw in resp.get("Items", []):
+            item = _load(raw)
+            if item["state"] in OPEN and item["expires_at"] <= now:
+                self._expire(item, now)
+                try:
+                    item = self._get_raw(ws, item["id"])
+                except NotFound:
+                    continue
+            out.append(item)
+        return out, resp.get("LastEvaluatedKey", {}).get("sk", {}).get("S")
+
+    def events_page(self, ws: str, rid: str, limit: int, after: str | None) -> tuple[list[dict], str | None]:
+        self._get_raw(ws, rid)
+        pk = f"WS#{ws}#REF#{rid}"
+        start = {"ExclusiveStartKey": _dump({"pk": pk, "sk": after})} if after else {}
+        resp = self.client.query(TableName=self.table, KeyConditionExpression="pk = :pk",
+                                 ExpressionAttributeValues=_dump({":pk": pk}), Limit=limit, ConsistentRead=True, **start)
+        return [_strip(_load(i)) for i in resp.get("Items", [])], resp.get("LastEvaluatedKey", {}).get("sk", {}).get("S")
+
     def events(self, ws: str, rid: str) -> list[dict]:
         resp = self.client.query(
             TableName=self.table, KeyConditionExpression="pk = :pk",
@@ -231,21 +258,54 @@ class Store:
         return _strip(_load(r["Item"])) if "Item" in r else None
 
     def pools(self, ws: str, now: float | None = None) -> list[dict]:
-        self.sweep(ws, now=now)
         resp = self.client.query(
             TableName=self.table, KeyConditionExpression="pk = :pk AND begins_with(sk, :p)",
             ExpressionAttributeValues=_dump({":pk": f"WS#{ws}", ":p": "POOL#"}), ConsistentRead=True)
-        return [_strip(_load(i)) for i in resp.get("Items", [])]
+        pools = [_load(i) for i in resp.get("Items", [])]
+        for pool in pools:
+            self.sweep(ws, pool["code"], now)
+        return [p for pool in pools if (p := self.pool(ws, pool["code"])) is not None]
 
     def sweep(self, ws: str, code: str | None = None, now: float | None = None) -> int:
         """Expire overdue open referrals in a workspace (optionally for one shelter) so they stop blocking places."""
         now = time.time() if now is None else now
+        if code is not None:
+            pool = self.pool(ws, code)
+            if pool is None or not pool["held"]:
+                return 0
+            holds = self._hold_markers(ws, code)
+            verified = self.pool(ws, code)
+            if verified and verified["version"] == pool["version"] and sum(h["places"] for h in holds) == pool["held"]:
+                return sum(self._sweep_hold(ws, h, now) for h in holds if h["deadline"] <= now)
+            # Pre-index holds and concurrent changes can cause a mismatch. Use the bounded legacy query.
         n = 0
         for item in self._refs(ws):
             if item["state"] in OPEN and item["expires_at"] <= now and (code is None or item["current"]["code"] == code):
                 self._expire(item, now)
-                n += 1
+                updated = self._get_raw(ws, item["id"])
+                if updated["state"] in OPEN and updated["expires_at"] <= now:
+                    raise Busy("An overdue referral is still being released. Retry shortly.")
+                n += int(updated["state"] == "EXPIRED")
         return n
+
+    def _hold_markers(self, ws: str, code: str) -> list[dict]:
+        params = dict(TableName=self.table, KeyConditionExpression="pk = :pk AND begins_with(sk, :p)",
+                      ExpressionAttributeValues=_dump({":pk": f"WS#{ws}", ":p": f"HOLD#{code}#"}),
+                      Limit=SWEEP_LIMIT, ConsistentRead=True)
+        holds = []
+        for _ in range(MAX_SWEEP_PAGES):
+            resp = self.client.query(**params)
+            holds.extend(_load(i) for i in resp.get("Items", []))
+            if not resp.get("LastEvaluatedKey"):
+                return holds
+            params["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+        raise Busy("Too many active holds to check safely. Retry shortly.")
+
+    def _sweep_hold(self, ws: str, marker: dict, now: float) -> int:
+        result = self.expire_due(ws, marker["rid"], now, marker["attempt_seq"], marker["deadline"])
+        if result and result["state"] == "HELD" and result["expires_at"] <= now:
+            raise Busy("An overdue hold is still being released. Retry shortly.")
+        return int(bool(result and result["state"] == "EXPIRED"))
 
     # ---------- recommendations (server-authoritative, immutable receipts) ----------
 
@@ -365,6 +425,7 @@ class Store:
         ops = [self._transition(item, "CANCELLED", now, open_required=True)]
         if item["state"] == "HELD":
             ops.append(self._release(item))
+            ops.append(self._remove_hold(item))
         ops.append(self._event(ws, rid, now, "cancelled", "volunteer", {"attempt_seq": _seq(item)}))
         self._tx(ops)
         return self.get(ws, rid, now)
@@ -484,6 +545,7 @@ class Store:
                 self._event(ws, rid, now, "held", "caretaker",
                             {"until": expires, "places": n, "attempt_seq": _seq(item)}, simulated=True),
                 self._due(ws, rid, expires, _seq(item)),
+                self._hold_marker(item, expires),
             ])
         except Conflict as e:
             if 1 in e.failed:
@@ -518,6 +580,7 @@ class Store:
             self._event(ws, rid, now, "extension_granted", "caretaker", {"until": expires, "attempt_seq": _seq(item)},
                         simulated=True),
             self._due(ws, rid, expires, _seq(item)),
+            self._hold_marker(item, expires),
         ])
         self._schedule(ws, rid, expires, _seq(item))
         return self.get(ws, rid, now)
@@ -538,20 +601,32 @@ class Store:
                 "ExpressionAttributeValues": _dump({":n": item["places"], ":one": 1}),
             }},
             self._event(ws, rid, now, "arrived", "caretaker", {"attempt_seq": _seq(item)}, simulated=True),
+            self._remove_hold(item),
         ])
         return self.get(ws, rid, now)
 
     # ---------- expiry (lazy, scheduled and reconciled: P0-F) ----------
 
-    def expire_due(self, ws: str, rid: str, now: float | None = None, attempt_seq: int | None = None) -> dict | None:
+    def expire_due(self, ws: str, rid: str, now: float | None = None, attempt_seq: int | None = None,
+                   deadline: int | None = None) -> dict | None:
         """Scheduler target. Idempotent: it only expires what is overdue *now* against the stored deadline, so
         duplicate, late and previous-attempt events cannot change newer state."""
         try:
-            item = self.get(ws, rid, now, with_events=False)
+            item = self._get_raw(ws, rid)
         except NotFound:
             return None
         if attempt_seq is not None and attempt_seq != _seq(item):
             log.info(json.dumps({"event": "stale_expiry_event", "attempt_seq": attempt_seq, "current": _seq(item)}))
+            return item
+        if deadline is not None and deadline != item["expires_at"]:
+            return item
+        now = time.time() if now is None else now
+        if item["state"] in OPEN and item["expires_at"] <= now:
+            self._expire(item, now)
+            try:
+                item = self._get_raw(ws, rid)
+            except NotFound:
+                return None
         return item
 
     def reconcile(self, now: float | None = None, limit: int = DUE_BATCH) -> dict:
@@ -559,23 +634,39 @@ class Store:
 
         Each marker is written in the same transaction as its deadline, so a schedule that was never created,
         a delayed or lost invocation, or a crash after commit is still found here."""
+        from botocore.exceptions import BotoCoreError, ClientError
+
         now = time.time() if now is None else now
+        cursor_key = _dump({"pk": "RECONCILE", "sk": "CURSOR"})
+        cursor = self.client.get_item(TableName=self.table, Key=cursor_key, ConsistentRead=True).get("Item", {})
+        start = {"ExclusiveStartKey": _dump({"pk": "DUE", "sk": cursor["after"]["S"]})} if "after" in cursor else {}
         resp = self.client.query(
             TableName=self.table, KeyConditionExpression="pk = :pk AND sk <= :hi",
             ExpressionAttributeValues=_dump({":pk": "DUE", ":hi": f"{int(now):010d}~"}), Limit=limit,
-            ConsistentRead=True)
+            ConsistentRead=True, **start)
         done = expired = 0
         for raw in resp.get("Items", []):
             m = _load(raw)
             try:
-                before = self._get_raw(m["ws"], m["rid"])["state"]
-            except NotFound:
-                before = None
-            after = self.expire_due(m["ws"], m["rid"], now)
-            if before in OPEN and after and after["state"] == "EXPIRED":
-                expired += 1
-            self.client.delete_item(TableName=self.table, Key=_dump({"pk": "DUE", "sk": m["sk"]}))
-            done += 1
+                try:
+                    before = self._get_raw(m["ws"], m["rid"])["state"]
+                except NotFound:
+                    before = None
+                deadline = int(m["sk"].split("#", 1)[0])
+                after = self.expire_due(m["ws"], m["rid"], now, m["attempt_seq"], deadline)
+                if before in OPEN and after and after["state"] == "EXPIRED":
+                    expired += 1
+                if (after and after["state"] in OPEN and _seq(after) == m["attempt_seq"]
+                        and after["expires_at"] == deadline):
+                    continue  # the current obligation still exists; retry on the next pass
+                self.client.delete_item(TableName=self.table, Key=_dump({"pk": "DUE", "sk": m["sk"]}))
+                done += 1
+            except (Busy, Conflict, BotoCoreError, ClientError) as e:
+                log.warning(json.dumps({"event": "reconcile_deferred", "category": type(e).__name__}))
+        if "LastEvaluatedKey" in resp:
+            self.client.put_item(TableName=self.table, Item={**cursor_key, "after": resp["LastEvaluatedKey"]["sk"]})
+        else:
+            self.client.delete_item(TableName=self.table, Key=cursor_key)
         return {"markers": done, "expired": expired, "more": "LastEvaluatedKey" in resp}
 
     def _expire(self, item: dict, now: float) -> None:
@@ -589,6 +680,7 @@ class Store:
         }}]
         if item["state"] == "HELD":
             ops.append(self._release(item))
+            ops.append(self._remove_hold(item))
         ops.append(self._event(item["workspace"], item["id"], now, "expired", "system",
                                {"was": item["state"].lower(), "attempt_seq": _seq(item)}))
         try:
@@ -599,10 +691,17 @@ class Store:
     # ---------- helpers ----------
 
     def _refs(self, ws: str) -> list[dict]:
-        resp = self.client.query(
-            TableName=self.table, KeyConditionExpression="pk = :pk AND begins_with(sk, :p)",
-            ExpressionAttributeValues=_dump({":pk": f"WS#{ws}", ":p": "REF#"}), Limit=SWEEP_LIMIT, ConsistentRead=True)
-        return [_load(i) for i in resp.get("Items", [])]
+        params = dict(TableName=self.table, KeyConditionExpression="pk = :pk AND begins_with(sk, :p)",
+                      ExpressionAttributeValues=_dump({":pk": f"WS#{ws}", ":p": "REF#"}),
+                      Limit=SWEEP_LIMIT, ConsistentRead=True)
+        items = []
+        for _ in range(MAX_SWEEP_PAGES):
+            resp = self.client.query(**params)
+            items.extend(_load(i) for i in resp.get("Items", []))
+            if not resp.get("LastEvaluatedKey"):
+                return items
+            params["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+        raise Busy("This workspace has too many referrals to check safely. Retry shortly.")
 
     def _get_raw(self, ws: str, rid: str) -> dict:
         r = self.client.get_item(TableName=self.table, Key=_dump({"pk": f"WS#{ws}", "sk": f"REF#{rid}"}),
@@ -649,6 +748,18 @@ class Store:
         return {"Put": {"TableName": self.table, "Item": _dump({
             "pk": "DUE", "sk": f"{int(at):010d}#{ws}#{rid}#{seq}", "ws": ws, "rid": rid, "attempt_seq": seq,
             "ttl": int(at) + KEEP_SECONDS})}}
+
+    def _hold_marker(self, item: dict, deadline: int) -> dict:
+        return {"Put": {"TableName": self.table, "Item": _dump({
+            "pk": item["pk"], "sk": f"HOLD#{item['current']['code']}#{item['id']}",
+            "rid": item["id"], "places": item["places"], "attempt_seq": _seq(item), "deadline": deadline,
+            "ttl": item["ttl"],
+        })}}
+
+    def _remove_hold(self, item: dict) -> dict:
+        return {"Delete": {"TableName": self.table, "Key": _dump({
+            "pk": item["pk"], "sk": f"HOLD#{item['current']['code']}#{item['id']}",
+        })}}
 
     def _event(self, ws: str, rid: str, now: float, kind: str, actor: str, detail: dict,
                simulated: bool = False) -> dict:
