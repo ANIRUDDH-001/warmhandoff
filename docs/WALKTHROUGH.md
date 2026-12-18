@@ -147,3 +147,17 @@ Spending controls: the free plan with credits, an AWS Budgets alert, throttling,
   - Limitation: the same builder wrote both implementations and the golden table, so a shared misreading of the spec would not be caught.
 - CI (`.github/workflows/ci.yml`): gitleaks, backend tests, frontend type-check, tests and build. The pre-commit hook runs gitleaks and the tests before every commit.
 - Live checks against the deployed stack: `scripts/p0_live.py` (concurrency) and the Playwright scripts in `scripts/e2e/` (referral flow on desktop and mobile, error and offline states, map fallback with the Referer stripped). Results are in `docs/AWS_CHECKLIST.md`.
+
+## 9. P0 hardening (18 Dec): what changed and how to explain it
+Full detail: `docs/CODEX_HANDOVER.md` §11 and decisions D-44 to D-57. In short:
+- **Suitability:** a de-addiction need is never met by a men's label. Wheelchair access is never inferred from a "Handicapped" label or a ground floor. Both stay "unknown" and need confirmation.
+- **Retries are safe:** the same Idempotency-Key with the same request returns the same referral for 24 h, even after the recommendation expired. A changed request with the same key is refused. One recommendation can start only one referral.
+- **Beds can't be double-counted:**
+  - every pool edit carries the version the caretaker started from;
+  - counts are bounded by capacity;
+  - holds, releases and arrivals are conditional writes in one transaction.
+- **Explicit states:** an allowed-transition table; fallback starts a clean attempt and only while the recommendation is fresh (60 min, same DUSIB night).
+- **Expiry survives failures:** a DUE marker is written with every deadline. A 5-minute reconciler expires what a lost schedule missed, and reads expire overdue referrals anyway.
+- **Snapshots never go backwards:** an older night, an older report frontier or a partial page is rejected.
+- **Confirmation is enforced by the server, and labelled simulated:** unknown suitability and weak capacity evidence each need a recorded, shelter-bound (simulated) confirmation.
+- **Evidence:** `docs/P0_VERIFICATION.md` (328 tests; live AWS checks) and `docs/EVALUATION_ADDENDUM_P0.md`.
