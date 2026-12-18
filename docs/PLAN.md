@@ -44,6 +44,27 @@ Naming (D-56): "MVP" and "post-MVP phases 1–4" are historical. The next real *
 | E17 | Architecture and API contract | ✅ | `docs/CODEX_HANDOVER.md` §3–§9 | Every route and error code listed | Handover |
 | E18 | Free-tier usage | ◐ | Budgets, 3-day logs; reconciler adds ≈ 8,640 Lambda + Scheduler invocations / month (free tier) | Monthly usage table | Pending (P2) |
 
+## 2A. Phase 1 engineering (18 Dec)
+
+Implementation checkpoint `b795c3c` (on `main`; baseline `p0-baseline` preserved). See [independent verification and measurements](PHASE1_VERIFICATION.md), [architecture walkthrough §10](WALKTHROUGH.md#10-phase-1-engineering-18-dec), and [product decision gate](PHASE1_PRODUCT_OPTIONS.md).
+
+| Item | Current status | Evidence / remaining work |
+|---|---|---|
+| Baseline | ✅ | 328 backend and 5 frontend tests reproduced; locked installs, gitleaks, live isolated P0 run, exact reproduction of the historical addendum |
+| B1–B6 residual audit | ✅ | Recovery markers and attempts, bounded hold index plus legacy fallback, semantic snapshot validation, search lineage, partial routing, persisted operation identity. See audit limitations in the verification record. |
+| E8 list/audit pagination | ✅ | Signed workspace/collection cursors; 120 records in 50/50/20; frontend next/first page controls; audit endpoint |
+| E10 adaptive polling | ✅ | Shared hook, no overlap under blocked reads, hidden/offline recovery and visibility checks. Measured fixture counts: 14 active and 1 terminal subsequent reads in 60 seconds. |
+| E11 usage controls | ✅ | Atomic quota windows and global ceilings; stage throttles preserved. Explicit boundary burst and anonymous abuse limitations. |
+| E12 public data caching | ✅ | 60 s freshness, ETag and 304; private no-store. |
+| E13 safe retry | ✅ | Bounded retries and deadline for reads/keyed creations, uncertain action refresh, authentication expiration handling. |
+| E14 diagnostics | ✅ | Correlation IDs, structured endpoint/outcome/category/duration logging and routing/reconciliation diagnostics. |
+| E15 measurement | ✅ | Comparable live medians/ranges, handler and provider log timings, descriptive cold/warm samples, local production-build browser readiness and measured polling. Small samples limit tail and general latency claims. |
+| E16 E2E | ✅ | Local fixture-controlled smoke desktop/mobile integrated into CI; real AWS isolated workflow and live browser request/hold/cancel on both viewports. No forced provider outage. |
+| E17 architecture | ✅ | HLD/LLD, indexed reads, transaction boundaries, pagination, retry, failure modes and privacy in walkthrough §10. |
+| E18 AWS efficiency | ✅ | Actual infrastructure, Free plan, service limits and bounded execution logs verified. 24h invocation metric query returned no datapoints; documented workload estimates and cost drivers. |
+| Design directions | ✅ | [Clickable gallery](mockups/phase1-directions.html) with desktop/mobile City, Intake, Compare, Journey and Caretaker in two directions. Implementation awaits approval. |
+| Broader product options | ✅ | [Decision gate](PHASE1_PRODUCT_OPTIONS.md): recommend Hearth, operational intelligence and optional bounded multi-group explorer, subject to approval. |
+
 ## 3. Phase 3 UI implementation plan (after mockup approval only)
 
 E3, E6 and E9 are done (P0). E10 comes first. The screens below are functional references only: the visual design will be redone (handover §12).

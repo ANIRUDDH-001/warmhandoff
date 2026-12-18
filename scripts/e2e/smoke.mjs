@@ -29,8 +29,8 @@ async function ready() {
 async function run(browser, viewport) {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
-  let intake, referral, pool, activeRequests = 0, maxRequests = 0, createCount = 0;
-  let failRead = false, putConflict = true, afterReferral;
+  let intake, referral, pool, activeRequests = 0, maxRequests = 0, createCount = 0, referralReads = 0;
+  let failRead = false, putConflict = true, expireDecision = true, afterReferral, slowRead;
   const keys = new Set();
   const now = Math.floor(Date.now() / 1000);
   const options = selected.map((s, i) => ({ ...s, rank: i + 1, evidence_group: i, needs_capacity_confirmation: i === 1,
@@ -66,6 +66,10 @@ async function run(browser, viewport) {
         notes: [], set_aside: [], set_aside_count: 0, no_location_count: 0 });
     }
     if (path === "/referrals" && method === "POST") {
+      if (expireDecision) {
+        expireDecision = false;
+        return respond({ error: { code: "decision_expired", message: "Search again." } }, 409);
+      }
       createCount++;
       keys.add(req.headers()["idempotency-key"]);
       assert.equal(body.confirmed_suitability, true);
@@ -90,10 +94,17 @@ async function run(browser, viewport) {
       return respond({ pool });
     }
     if (path === "/referrals/ref_fixture") {
+      referralReads++;
       activeRequests++;
       maxRequests = Math.max(maxRequests, activeRequests);
       try {
         if (failRead) return await route.abort();
+        if (slowRead) {
+          const gate = slowRead;
+          slowRead = null;
+          gate.entered();
+          await gate.release;
+        }
         await new Promise(resolve => setTimeout(resolve, 100));
         return await respond(referral);
       } finally { activeRequests--; }
@@ -111,6 +122,7 @@ async function run(browser, viewport) {
   try {
     await page.goto(base);
     await page.getByRole("heading", { name: "Tonight in Delhi" }).waitFor();
+    await page.getByText(/Map unavailable in this browser/).waitFor();
     await page.getByRole("textbox", { name: "Search shelters" }).fill("018");
     await page.getByRole("button", { name: /Community Hall.*Regharpura/ }).click();
     await page.getByRole("heading", { name: "Shelter 018" }).waitFor();
@@ -119,6 +131,9 @@ async function run(browser, viewport) {
     await page.getByRole("button", { name: "Kashmere Gate ISBT" }).click();
     await page.locator("button.btn-primary:visible", { hasText: "Find shelters" }).first().click();
     await page.waitForURL(/\/options/);
+    await page.locator(".confirmbox input").check();
+    await page.locator("button.btn-primary:visible", { hasText: /Request a place/ }).first().click();
+    await page.locator("button.btn-primary:visible", { hasText: "Search again with the latest data" }).first().click();
     await page.locator(".confirmbox input").check();
     await page.locator("button.btn-primary:visible", { hasText: /Request a place/ }).first().click();
     await page.waitForURL(/\/referrals\/ref_fixture/);
@@ -150,12 +165,34 @@ async function run(browser, viewport) {
     await page.locator(".confirmbox input").check();
     await page.getByRole("button", { name: /Try option 2/ }).click();
     await page.getByRole("heading", { name: /Yamuna Bazar/ }).waitFor();
+    let entered, release;
+    const entering = new Promise(resolve => { entered = resolve; });
+    slowRead = { entered, release: new Promise(resolve => { release = resolve; }) };
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await entering;
+    await page.evaluate(() => { window.dispatchEvent(new Event("focus")); window.dispatchEvent(new Event("focus")); });
+    assert.equal(activeRequests, 1);
+    release();
     failRead = true;
-    await page.reload();
-    await page.waitForTimeout(1000);
+    await page.getByText(/Can't reach the server/).waitFor({ timeout: 15000 });
     failRead = false;
-    await page.reload();
-    await page.getByRole("heading", { name: /Yamuna Bazar/ }).waitFor();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.getByText(/Can't reach the server/).waitFor({ state: "hidden", timeout: 15000 });
+    await context.setOffline(true);
+    await page.getByText(/Can't reach the server/).waitFor();
+    await context.setOffline(false);
+    await page.getByText(/Can't reach the server/).waitFor({ state: "hidden", timeout: 15000 });
+    const count = referralReads;
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.waitForTimeout(4500);
+    assert.equal(referralReads, count);
+    await page.evaluate(() => {
+      delete document.hidden;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
     emit("DECLINED", "declined");
     await page.reload();
     await page.getByRole("button", { name: "Search again" }).click();

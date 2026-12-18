@@ -161,3 +161,56 @@ Full detail: `docs/CODEX_HANDOVER.md` §11 and decisions D-44 to D-57. In short:
 - **Snapshots never go backwards:** an older night, an older report frontier or a partial page is rejected.
 - **Confirmation is enforced by the server, and labelled simulated:** unknown suitability and weak capacity evidence each need a recorded, shelter-bound (simulated) confirmation.
 - **Evidence:** `docs/P0_VERIFICATION.md` (328 tests; live AWS checks) and `docs/EVALUATION_ADDENDUM_P0.md`.
+
+## 10. Phase 1 engineering (18 Dec)
+
+### Architecture and responsibility boundaries
+
+```mermaid
+flowchart LR
+  V[Volunteer / simulated caretaker browser] -->|HTTPS, role-scoped session| A[HTTP API + Python Lambda]
+  A -->|versioned writes and consistent reads| T[(DynamoDB)]
+  A -->|published snapshot| S[(Private S3)]
+  A -->|shortlisted destinations only| L[Amazon Location]
+  A -->|deadline schedule| E[EventBridge Scheduler]
+  E --> X[Expiry Lambda]
+  X -->|conditional transition and release| T
+  D[DUSIB public report] -->|3-hour ingest| I[Ingest Lambda]
+  I -->|sanitize, validate, immutable snapshot| S
+  I -->|compare-and-swap CURRENT| T
+```
+
+Frontend manages transient interaction state, timers and recovery. API validates role, request shape and workspace, then calls a deterministic decision engine or state machine. The storage layer is responsible for atomic capacity and audit updates. The ingester independently controls which historical snapshot becomes the city source. Scheduler provides redundant recovery; Lambda lazy expiry guards every mutation even while Scheduler is delayed. The decisions are explainable without model inference.
+
+### Low-level storage and read paths
+
+| Key pattern | Access pattern / consistency |
+|---|---|
+| `CURRENT / SNAPSHOT` | Published snapshot pointer; conditional version protects competing ingestion runs |
+| `WS#ws / REF#rid` | Strongly consistent point read; workspace-scoped cursor pages ordered by immutable referral key |
+| `WS#ws / DEC#id` | Immutable decision, 15-minute explicit deadline |
+| `WS#ws / DECREF#id`, `IDEM#key` | Create locks and request hash; stored in the same transaction as referral |
+| `WS#ws / POOL#code` | Shared simulated place count; optimistic version controls edits |
+| `WS#ws / HOLD#code#rid` | Strongly consistent shelter-specific active hold index; transactional with the referral, pool and expiry marker |
+| `WS#ws#REF#rid / EV#timestamp#suffix` | Append-only audit, chronological key order |
+| `DUE / deadline#ws#rid#attempt` | Deadline query, globally ordered; reconciler cursor advances in bounded batches |
+| `QUOTA#action#scope / window` | Atomic fixed-window usage counter with TTL cleanup |
+
+The common capacity edit or confirm reads only the target pool and its active hold index. It checks the pool version again and the sum of indexed held places. Pre-Phase-1 holds have no index; if the total does not match, the store queries workspace history for compatibility, capped at ten DynamoDB pages. It refuses a mutation if completeness cannot be established. All new holds, releases and arrivals update the index in the same transaction as the referral and pool. Index consistency does not replace the conditional `available >= places` capacity invariant. Work per indexed shelter grows with active holds, not past terminal referrals; each marker is compact, and every write still adds one transactional item. This is a material access-pattern improvement without a secondary index or new service.
+
+### API pagination and recovery
+
+- `GET /referrals?limit=50&cursor=...` and `GET /caretaker/referrals?limit=50&cursor=...` return `referrals`, `server_time`, `next_cursor` (null at the end). Caretaker also returns relevant workspace pools. The bounded page limit is 1–100. Stable ascending referral-key order replaces the old in-memory date sort. The browser offers Next page and First page. New records inserted before a cursor become visible when revisiting the first page. Deleting the cursor's former record is safe because its immutable key still identifies the position. A DynamoDB cursor can lead to an empty final page.
+- `GET /referrals/{id}/events?limit=50&cursor=...` returns chronological `events` and `next_cursor`. The normal journey detail continues to include its short audit timeline. The cursor is signed with a separate page context, workspace and collection scope. Other roles, workspaces or malformed tokens receive 400. Strongly consistent pages are independent reads, so a paginated result is not a frozen snapshot of concurrent changes.
+- Request errors include a correlation identifier when the gateway provides one. 400 indicates an invalid request/cursor; 401 an invalid or expired role/session; 404 missing or inaccessible record; 409 stale or conflicting state; 429 window exhaustion; 503 transient contention/availability. Rate-window exhaustion supplies `Retry-After`; public GET responses may return 304. Private data remains `no-store`.
+- The client retries reads and idempotency-keyed referral creation only, at most two retries within a 20-second overall deadline. It preserves the exact logical creation request after an ambiguous response and reload. A non-idempotent mutation waits for a subsequent read before enabling another uncertain action. Requests authenticated in expired sessions return a clear recovery state requiring a new workspace. The polling hook coalesces refreshes, cancels on exit, waits for settlement, uses backoff with jitter and pauses hidden/offline browsing.
+
+### Failure and concurrency model
+
+The state machine and capacity invariants in §4 remain in force. Every initial reply, hold or extension deadline is committed with its DUE marker. Reconciliation verifies both attempt sequence and exact deadline and retains unresolved markers. A persisted continuation advances beyond a failed marker and wraps at the end. Duplicate invocations see terminal or superseded obligations and repeat deletion safely. Conditional writes protect against late expiry racing with a transition. DynamoDB TTL is eventual cleanup.
+
+Snapshot publication hashes all suitability-relevant facts and compares per-cell filing timestamps across overlapping shelter-nights. An older or disappearing previously timestamped cell rejects the publication even when the newest global report advances. Older nights outside the new report window can roll off. When stored previous evidence cannot be retrieved, ingestion retains the current pointer. This deliberately favors historical consistency under ambiguous upstream revisions. An exact same-time count correction remains possible because DUSIB has no revision identifier.
+
+Amazon Location routing uses short deadlines and no SDK-level retries; invalid, missing or misaligned route cells fall back to a deterministic labelled estimate. The order remains evidence group, suitability label, travel time and shelter code. Expensive options searches carry workload quotas. Anonymous session creation is limited globally; rotating anonymous workspaces still shares the global options cap. Abuse protection is limited by the absence of real authentication and the stage-level throttles.
+
+The privacy boundary is the verified workspace and role. Public occupancy data can be cached for 60 seconds with response ETags; the private API never shares case data in public caches. Raw request paths, intake, tokens, contact details and pickup traces do not enter routine logs. Structured endpoint names, error category, request identifier and durations support investigation with existing CloudWatch retention. There is no real caretaker integration or genuine reservation. The design is intentionally a small serverless decision and simulation tool; DynamoDB single-partition hotspots, 10 Lambda concurrent invocations, provider latency, quotas and the external reporting cadence impose real limits. See [Phase 1 verification](PHASE1_VERIFICATION.md) for measurements and documented limitations.

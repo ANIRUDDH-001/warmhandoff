@@ -189,6 +189,25 @@ def test_new_frontier_does_not_hide_individual_timestamp_regression():
     assert publication_decision(old, new, old["_cells"])[0] == "reject"
 
 
+def test_semantic_hash_covers_metadata_and_night_values(report):
+    from copy import deepcopy
+
+    from warmhandoff.ingest.pipeline import build_snapshot, snapshot_meta
+
+    original = build_snapshot(report, {}, "fixture", [])
+    expected = snapshot_meta(original)["semantic_hash"]
+    changes = {"name": "Corrected shelter name", "type": "tent", "capacity": 999, "labels": {"family": True},
+               "lat": 28.6, "lng": 77.2, "coord_source": "geocoded"}
+    for name, value in changes.items():
+        revised = deepcopy(original)
+        revised["shelters"][0][name] = value
+        assert snapshot_meta(revised)["semantic_hash"] != expected
+    for field, value in (("count", 999), ("reported_at", "2026-12-17T15:00:00+05:30")):
+        revised = deepcopy(original)
+        revised["shelters"][0]["nights"][0][field] = value
+        assert snapshot_meta(revised)["semantic_hash"] != expected
+
+
 def test_ingest_run_skips_unchanged_and_survives_a_lost_race(monkeypatch):
     import boto3
     from moto import mock_aws

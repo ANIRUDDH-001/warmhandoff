@@ -46,6 +46,7 @@ export default function ReferralsPage() {
         <h1 className="t">My referrals</h1>
         <p className="sub">Referrals in this browser's demo workspace. Other people can't see them.</p>
       </div>
+      {err && list && <p className="warnbox" role="status">{err} Showing the last loaded referrals.</p>}
       {!list?.length ? (
         <div className="card">
           <Empty title="No referrals yet" action={<Link className="btn btn-primary" to="/new">Start a referral</Link>}>

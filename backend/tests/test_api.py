@@ -90,6 +90,28 @@ def test_quota_window_is_atomic_and_recovers(env):
     env.take_quota("options", now + 60, "ws_test")
 
 
+def test_quota_concurrent_requests_cannot_overshoot(env, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from test_p0 import Atomic
+    from warmhandoff.referrals import Store
+
+    st = Store(Atomic(env.store().client), "t")
+    monkeypatch.setattr(env, "store", lambda: st)
+    now = 1_800_000_000
+
+    def take(_):
+        try:
+            env.take_quota("options", now, "ws_test")
+            return 200
+        except env.ApiError as e:
+            return e.status
+
+    with ThreadPoolExecutor(max_workers=5) as workers:
+        statuses = list(workers.map(take, range(12)))
+    assert statuses.count(200) == 10 and statuses.count(429) == 2
+
+
 def test_public_unchanged_response_is_conditional(env):
     publish()
     event = {"rawPath": "/city", "requestContext": {"http": {"method": "GET"}}}

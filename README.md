@@ -51,6 +51,10 @@ VITE_MAP_KEY=<Amazon Location API key restricted to map tiles and your origins>
 
 Deploy the backend: `cd backend && sam build && sam deploy --stack-name warmhandoff --region ap-southeast-2 --capabilities CAPABILITY_IAM --resolve-s3 --parameter-overrides AllowedOrigins="http://localhost:5173,https://<your-domain>"`
 
-Live concurrency check: `python scripts/p0_live.py <api-url> 8 3` (8 parallel holds for 3 places must give exactly 3 holds).
+Live concurrency check: `python scripts/p0_live.py <api-url>` (five competing holds for two places must give exactly two holds; maximum five in-flight requests).
 
-See [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) for how every part works.
+Bounded performance benchmark: `python scripts/benchmark.py <api-url> <frontend-url> 5`.
+
+Local fixture-backed browser smoke (after `npm ci` in `frontend` and `scripts/e2e`): run `npx playwright install chromium` and `npm run smoke` from `scripts/e2e`.
+
+See [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) for how every part works and [docs/PLAN.md](docs/PLAN.md) for the current roadmap.

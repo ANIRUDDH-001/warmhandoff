@@ -36,6 +36,13 @@ export default function ReferralPage() {
   const [searchRequired, setSearchRequired] = useState(false);
   const latest = useRef<Referral | null>(null);
 
+  useEffect(() => {
+    const disconnected = () => setOffline(true);
+    if (!navigator.onLine) disconnected();
+    window.addEventListener("offline", disconnected);
+    return () => window.removeEventListener("offline", disconnected);
+  }, []);
+
   const apply = (x: Referral) => {
     if (latest.current?.id === x.id && (latest.current.version > x.version ||
       (latest.current.version === x.version && latest.current.server_time > x.server_time))) return;

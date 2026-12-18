@@ -51,6 +51,7 @@ export default function CaretakerPage() {
       </div>
 
       {err && !list && <ErrorState message={err} onRetry={load} />}
+      {err && list && <p className="warnbox" role="status">{err} Showing the last loaded requests and counts.</p>}
       {!list && !err && hasWs && <Loading label="Loading requests…" />}
       {(!hasWs || (list && list.length === 0)) && (
         <div className="card">
