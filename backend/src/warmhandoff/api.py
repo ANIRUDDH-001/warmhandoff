@@ -1,6 +1,6 @@
 """HTTP API (API Gateway HTTP API, payload v2) for WarmHandoff.
 
-Public, read-only:   GET /health, GET /city, GET /shelters/{code}
+Public, read-only:   GET /health, GET /city, GET /shelters/{code}, GET /insights
 Sessions:            POST /sessions (volunteer), POST /sessions/caretaker
 Volunteer:           POST /options, POST /referrals, GET /referrals, GET /referrals/{id},
                      POST /referrals/{id}/cancel | /fallback | /extend
@@ -23,12 +23,13 @@ import math
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 from . import auth
 from .domain.history import DELHI, city_summary, filing_time, last_report, night_json, snapshot_facts, timestamp, window
-from .domain.ranking import Decision, NightCount, ShelterFacts, StraightLineRouter, decide
+from .domain.insights import analyze
+from .domain.ranking import IST, MAX_SNAPSHOT_AGE_DAYS, Decision, NightCount, ShelterFacts, StraightLineRouter, decide
 from .domain.suitability import Category, Person
 from .referrals import DECLINE_REASONS, MAX_PLACES, Busy, Confirmation, Conflict, NotFound, Replay, Store, _dump, request_hash
 
@@ -66,6 +67,7 @@ def client(name: str):
 
 
 _snap: dict[str, Any] = {"checked": 0.0, "id": None, "data": None}
+_insight_cache: tuple[dict, dict] | None = None
 
 
 def current_snapshot(now: float) -> dict:
@@ -232,6 +234,21 @@ def shelter(code: str, now: float) -> dict:
         "lat": facts.lat, "lng": facts.lng, "coord_source": rows[0]["coord_source"],
         "labels": rows[0]["labels"], "nights": [night_json(n) for n in facts.nights],
     }, "last": last_report(facts)}
+
+
+def insights(now: float) -> dict:
+    global _insight_cache
+    snap = current_snapshot(now)
+    cached = _insight_cache
+    if cached is not None and cached[0] is snap:
+        results = cached[1]
+    else:
+        results = analyze(snap)
+        _insight_cache = (snap, results)
+    latest = results["latest_timestamped_night"]
+    today = datetime.fromtimestamp(now, IST).date()
+    stale = latest is None or (today - date.fromisoformat(latest)).days > MAX_SNAPSHOT_AGE_DAYS
+    return {**_meta(snap), **results, "schema_version": 1, "stale": stale, "ingest": ingest_status()}
 
 
 # ---------- intake ----------
@@ -442,6 +459,7 @@ def create_referral(ws: str, body: dict, now: float, idem_key: str) -> dict:
 _ROUTES = [
     ("GET", r"/health", "health"),
     ("GET", r"/city", "city"),
+    ("GET", r"/insights", "insights"),
     ("GET", r"/shelters/(?P<code>[0-9A-Za-z]{1,6})", "shelter"),
     ("POST", r"/sessions", "session"),
     ("POST", r"/sessions/caretaker", "caretaker_session"),
@@ -506,6 +524,8 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float, query: d
         return 200, {"ok": True, "time": int(now)}
     if name == "city":
         return 200, city(now)
+    if name == "insights":
+        return 200, insights(now)
     if name == "shelter":
         return 200, shelter(p["code"], now)
     if name == "session":
@@ -650,7 +670,7 @@ def handler(event, context):
         if status >= 400:
             payload["error"]["request_id"] = request_id
     body = json.dumps(payload, default=str)
-    if status == 200 and endpoint in ("city", "shelter"):
+    if status == 200 and endpoint in ("city", "shelter", "insights"):
         tag = '"' + hashlib.sha256(body.encode()).hexdigest() + '"'
         response_headers.update({"etag": tag, "cache-control": "public, max-age=60, must-revalidate"})
         if tag in [x.strip() for x in headers.get("if-none-match", "").split(",")]:

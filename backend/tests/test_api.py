@@ -121,6 +121,84 @@ def test_public_unchanged_response_is_conditional(env):
     assert second["statusCode"] == 304 and not second["body"]
 
 
+def test_insights_read_path_cache_and_snapshot_replacement(env, monkeypatch):
+    from test_history import archived_snapshot
+
+    from warmhandoff.ingest.sanitise import find_phone_numbers
+
+    s3 = boto3.client("s3")
+    ddb = boto3.client("dynamodb")
+    old = json.loads((Path(__file__).resolve().parents[1] / "eval/data/20261217T1507-510bd2.json").read_bytes())
+    new = archived_snapshot()
+
+    def point_at(snapshot):
+        sid = snapshot["snapshot_id"]
+        s3.put_object(Bucket="wh-test-bucket", Key=f"snapshots/{sid}.json", Body=json.dumps(snapshot).encode())
+        ddb.put_item(TableName="t", Item={"pk": {"S": "CURRENT"}, "sk": {"S": "SNAPSHOT"}, "snapshot_id": {"S": sid}})
+
+    clock = datetime(2026, 12, 17, 13, tzinfo=timezone.utc).timestamp()
+    monkeypatch.setattr(env.time, "time", lambda: clock)
+    calculate = env.analyze
+    calls = []
+
+    def measure(snap):
+        calls.append(snap["snapshot_id"])
+        return calculate(snap)
+
+    monkeypatch.setattr(env, "analyze", measure)
+    event = {"rawPath": "/insights", "requestContext": {"requestId": "local-insights", "http": {"method": "GET"}}}
+    missing = env.handler(event, None)
+    assert missing["statusCode"] == 503
+    assert missing["headers"]["cache-control"] == "no-store"
+    err = json.loads(missing["body"])["error"]
+    assert err["code"] == "no_data" and err["request_id"] == "local-insights"
+
+    point_at(old)
+    first = env.handler(event, None)
+    initial = json.loads(first["body"])
+    assert first["statusCode"] == 200 and first["headers"]["x-request-id"] == "local-insights"
+    assert first["headers"]["cache-control"] == "public, max-age=60, must-revalidate"
+    conditional = {**event, "headers": {"If-None-Match": first["headers"]["etag"]}}
+    assert env.handler(conditional, None)["statusCode"] == 304
+    assert initial["schema_version"] == 1 and not initial["stale"]
+    assert initial["snapshot_id"] == old["snapshot_id"] and initial["window"] == old["nights"]
+    assert initial["nightly"][-1]["reporting"] == 240
+    assert initial["source"] == old["source"]
+    assert initial["page_generated_at"] == old["page_generated_at"] and initial["fetched_at"] == old["fetched_at"]
+    assert len(initial["proximity"]["comparisons"]) == 30
+
+    point_at(new)
+    assert env.handler(conditional, None)["statusCode"] == 304
+    clock += 61
+    before = ddb.scan(TableName="t")["Items"]
+    objects = s3.list_objects_v2(Bucket="wh-test-bucket")["Contents"]
+    second = env.handler(conditional, None)
+    replacement = json.loads(second["body"])
+    assert second["statusCode"] == 200 and second["headers"]["etag"] != first["headers"]["etag"]
+    assert replacement["snapshot_id"] == new["snapshot_id"]
+    assert replacement["window"] == initial["window"]
+    assert replacement["nightly"][-1]["reporting"] == 245
+    assert replacement["nightly"][-1]["occupied"] == 6165
+    assert len(replacement["directory"]) == 382 and len(second["body"].encode()) < 300_000
+    assert not find_phone_numbers(second["body"])
+    assert set(replacement["directory"][0]).isdisjoint({"labels", "nsid", "warnings", "session", "pickup"})
+    assert ddb.scan(TableName="t")["Items"] == before
+    assert s3.list_objects_v2(Bucket="wh-test-bucket")["Contents"] == objects
+    assert calls == [old["snapshot_id"], new["snapshot_id"]]
+
+    ddb.put_item(TableName="t", Item={
+        "pk": {"S": "INGEST"}, "sk": {"S": "LAST"}, "ok": {"BOOL": False},
+        "at": {"N": str(int(clock))}, "message": {"S": "Upstream details hidden"},
+    })
+    clock += 3 * 86400
+    stale = env.handler({**event, "headers": {"If-None-Match": second["headers"]["etag"]}}, None)
+    assert stale["statusCode"] == 200
+    historical = json.loads(stale["body"])
+    assert historical["stale"] and historical["snapshot_id"] == new["snapshot_id"]
+    assert historical["ingest"]["ok"] is False and "Upstream details hidden" not in stale["body"]
+    assert calls == [old["snapshot_id"], new["snapshot_id"]]
+
+
 def test_search_again_lineage_expires_and_is_bound_to_intake(env):
     from warmhandoff.referrals import NotFound
 
