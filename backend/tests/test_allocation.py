@@ -31,8 +31,8 @@ def scenario(*, wheelchair=False):
     if wheelchair:
         person["needs"]["wheelchair"] = "yes"
     return {"mode": "assess", "groups": [
-        {"id": "g1", "landmark": "kashmere", "people": [person, woman]},
-        {"id": "g2", "landmark": "kashmere", "people": [woman] * 3},
+        {"id": "g1", "landmark": "kashmere", "people": [person, deepcopy(woman)]},
+        {"id": "g2", "landmark": "kashmere", "people": [deepcopy(woman) for _ in range(3)]},
     ], "candidates": [{"code": "191", "places": 3}, {"code": "202", "places": 2}]}
 
 
