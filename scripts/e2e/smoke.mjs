@@ -146,13 +146,22 @@ async function run(browser, viewport) {
     await page.getByText(/49 shelters ·/).waitFor();
     await page.getByLabel("Reporting status").selectOption("all");
     await page.getByRole("textbox", { name: "Search shelters" }).fill("018");
-    await page.getByRole("button", { name: /Community Hall.*Regharpura/ }).click();
+    const shelterRow = page.getByRole("button", { name: /Community Hall.*Regharpura/ });
+    await shelterRow.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("heading", { name: /Community Hall.*Regharpura/ }).waitFor();
+    await page.keyboard.press("Escape");
+    await shelterRow.waitFor({state:"visible"});
+    await page.waitForFunction(() => document.activeElement?.classList.contains("shelter-row"));
+    await page.keyboard.press("Enter");
     await page.getByRole("heading", { name: /Community Hall.*Regharpura/ }).waitFor();
     await page.getByText("View report data").click();
     await page.getByRole("table", { name: "Seven-night occupancy and filing times" }).waitFor();
     await checkScreen("shelter");
     await page.goto(base + "/new");
-    await page.getByRole("radio", { name: "Woman", exact: true }).first().click();
+    await page.getByRole("radio", { name: "Adult (gender not disclosed)", exact:true }).focus();
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await page.getByRole("radio", {name:"Woman",exact:true}).getAttribute("aria-checked"),"true");
     await page.getByRole("textbox", { name: "Find a known landmark" }).fill("Kashmiri");
     await page.getByRole("button", { name: "Kashmere Gate ISBT" }).click();
     await page.getByLabel("Confirm approximate pickup area").check();
@@ -203,6 +212,9 @@ async function run(browser, viewport) {
     await page.locator(".confirmbox input").check();
     await page.getByRole("button", { name: /Try option 2/ }).click();
     await page.getByRole("heading", { name: /Yamuna Bazar/ }).waitFor();
+    // Measure overlap within this mounted referral view; navigation can abort an old
+    // browser request while its fixture handler is still finishing.
+    maxRequests = activeRequests;
     let entered, release;
     const entering = new Promise(resolve => { entered = resolve; });
     slowRead = { entered, release: new Promise(resolve => { release = resolve; }) };
@@ -220,6 +232,7 @@ async function run(browser, viewport) {
     await page.getByText(/Can't reach the server/).waitFor();
     await context.setOffline(false);
     await page.getByText(/Can't reach the server/).waitFor({ state: "hidden", timeout: 15000 });
+    assert.equal(maxRequests, 1);
     const count = referralReads;
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", { configurable: true, value: true });
@@ -267,7 +280,6 @@ async function run(browser, viewport) {
     await show({...original,outcome:"abstain",options:[]});
     await page.getByRole("heading",{name:"No shelter within reach suits this group"}).waitFor();
     assert.equal(await page.locator(".cta-bar button").count(),0);
-    assert.equal(maxRequests, 1);
     console.log(`Passed fixture-backed smoke at ${viewport.width}×${viewport.height}`);
   } finally { await context.close(); }
 }

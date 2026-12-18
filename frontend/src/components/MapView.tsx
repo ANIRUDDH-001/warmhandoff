@@ -114,7 +114,7 @@ export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumb
           const el = document.createElement("button");
           el.className = "map-cluster";
           el.style.background = `conic-gradient(${stops.join(",")})`;
-          el.setAttribute("aria-label", `${total} shelters: ${counts[0]} within capacity, ${counts[1]} over, ${counts[2]} earlier, ${counts[3]} missing. Zoom in.`);
+          el.setAttribute("aria-label", `${total} shelters: ${counts[0]} within capacity, ${counts[1]} over, ${counts[2]} earlier, ${counts[3]} missing. Explore cluster.`);
           el.title = el.getAttribute("aria-label")!;
           const count = document.createElement("span");
           count.textContent = String(total);

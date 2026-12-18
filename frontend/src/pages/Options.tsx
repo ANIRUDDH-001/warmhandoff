@@ -144,94 +144,96 @@ export default function OptionsPage() {
 
   return (
     <div className="l-options">
-      <section className="list" aria-labelledby="opt-h">
-        <div className="row" style={{ justifyContent: "space-between" }}>
-          <h1 id="opt-h" className="t">Where to take them</h1>
-          {!pending && <Link to="/new" state={{ afterReferral: intake.after_referral }} className="btn btn-quiet btn-sm">Edit details</Link>}
-        </div>
-        <p className="sub">
-          {d.intake.group_size === 1 ? "1 person" : `${d.intake.group_size} people`}:{" "}
-          {d.intake.people.map((p) => categoryName[p.category]).join(", ")}. Counts from the night of{" "}
-          {d.latest_night ? dayName(d.latest_night) : "—"}; worked out {dateTime(d.decision_time)}.
-        </p>
-
-        <Verdict d={d} />
-
-        {d.notes.length > 0 && (
-          <div className="infobox" style={{ marginBottom: 14, display: "grid", gap: 4 }}>
-            {d.notes.map((n) => (
-              <span key={n} className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><Icon name="info" />{n}</span>
-            ))}
+      <div className="options-panel">
+        <section className="list" aria-labelledby="opt-h">
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <h1 id="opt-h" className="t">Where to take them</h1>
+            {!pending && <Link to="/new" state={{ afterReferral: intake.after_referral }} className="btn btn-quiet btn-sm">Edit details</Link>}
           </div>
-        )}
+          <p className="sub">
+            {d.intake.group_size === 1 ? "1 person" : `${d.intake.group_size} people`}:{" "}
+            {d.intake.people.map((p) => categoryName[p.category]).join(", ")}. Counts from the night of{" "}
+            {d.latest_night ? dayName(d.latest_night) : "—"}; worked out {dateTime(d.decision_time)}.
+          </p>
 
-        <Comparison options={opts} />
+          <Verdict d={d} />
 
-        {opts.length === 0 ? (
-          <Empty title="No shelter within reach suits this group" action={<Link className="btn btn-quiet" to="/new" state={{ afterReferral: intake.after_referral }}>Change the details</Link>}>
-            No eligible shelter was found within the 12 km search radius. Review the group details or contact DUSIB through its official website.
-          </Empty>
-        ) : (
-          <>
-            {d.outcome === "abstain" && <h2 className="sec">Shelters worth a call to check</h2>}
-            <div
-              role="radiogroup"
-              aria-label="Shelter options"
-              onKeyDown={(ev) => {
-                const step = ev.key === "ArrowDown" || ev.key === "ArrowRight" ? 1 : ev.key === "ArrowUp" || ev.key === "ArrowLeft" ? -1 : 0;
-                if (!step) return;
-                ev.preventDefault();
-                const i = (pick + step + opts.length) % opts.length;
-                select(i);
-                cards.current[opts[i].code]?.focus();
-              }}
-            >
-              {opts.map((o, i) => (
-                <OptionCard key={o.code} o={o} picked={i === pick} onPick={() => select(i)} cardRef={(el) => (cards.current[o.code] = el)} groupSize={d.intake.group_size} firstContact={d.outcome !== "abstain"} />
+          {d.notes.length > 0 && (
+            <div className="infobox" style={{ marginBottom: 14, display: "grid", gap: 4 }}>
+              {d.notes.map((n) => (
+                <span key={n} className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><Icon name="info" />{n}</span>
               ))}
             </div>
-          </>
-        )}
+          )}
 
-        <Nearby d={d} />
-        <SetAside d={d} />
-        <p className="small muted" style={{ marginTop: 12 }}>
-          Travel times: {d.routing === "road" ? "road routes from Amazon Location" : d.routing === "mixed" ? "road routes where available, otherwise distance-based estimates" : "distance-based estimates (road routing unavailable)"}.
-        </p>
+          <Comparison options={opts} />
 
-        {chosen && expired && !pending && (
-          <p className="warnbox" style={{ marginTop: 12 }}>
-            <Icon name="warn" />
-            This search is more than 15 minutes old. Search again so the request uses the latest report and travel times.
-          </p>
-        )}
-        {pending && <p className="warnbox" role="status">The previous request may have reached the server. Retry the same request to recover its result.</p>}
-        {chosen && needsConfirm && !expired && (
-          <div className="warnbox confirmbox" style={{ marginTop: 12 }}>
-            <Icon name="warn" />
-            <div>
-              <b>Check with {shortName(chosen.name)} before requesting.</b> Not shown by the records:
-              <ul>
-                {needsRoom && <li>Space for {d.intake.group_size} tonight: last night's report doesn't show it.</li>}
-                {chosen.suitability.checks.filter((c) => c.verdict === "unknown").map((c) => (
-                  <li key={c.subject}>{c.reason}</li>
+          {opts.length === 0 ? (
+            <Empty title="No shelter within reach suits this group" action={<Link className="btn btn-quiet" to="/new" state={{ afterReferral: intake.after_referral }}>Change the details</Link>}>
+              No eligible shelter was found within the 12 km search radius. Review the group details or contact DUSIB through its official website.
+            </Empty>
+          ) : (
+            <>
+              {d.outcome === "abstain" && <h2 className="sec">Shelters worth a call to check</h2>}
+              <div
+                role="radiogroup"
+                aria-label="Shelter options"
+                onKeyDown={(ev) => {
+                  const step = ev.key === "ArrowDown" || ev.key === "ArrowRight" ? 1 : ev.key === "ArrowUp" || ev.key === "ArrowLeft" ? -1 : 0;
+                  if (!step) return;
+                  ev.preventDefault();
+                  const i = (pick + step + opts.length) % opts.length;
+                  select(i);
+                  cards.current[opts[i].code]?.focus();
+                }}
+              >
+                {opts.map((o, i) => (
+                  <OptionCard key={o.code} o={o} picked={i === pick} onPick={() => select(i)} cardRef={(el) => (cards.current[o.code] = el)} groupSize={d.intake.group_size} firstContact={d.outcome !== "abstain"} />
                 ))}
-              </ul>
-              <label className="check">
-                <input id="confirm-group" type="checkbox" checked={confirmed} disabled={!!pending || busy} onChange={(e) => { setConfirmed(e.target.checked); if (e.target.checked) setErr(null); }} />
-                <span>Simulated confirmation: record that {shortName(chosen.name)} confirmed the points above for this group ({d.intake.group_size} {d.intake.group_size === 1 ? "person" : "people"}). In this demo no shelter is contacted.</span>
-              </label>
+              </div>
+            </>
+          )}
+
+          <Nearby d={d} />
+          <SetAside d={d} />
+          <p className="small muted" style={{ marginTop: 12 }}>
+            Travel times: {d.routing === "road" ? "road routes from Amazon Location" : d.routing === "mixed" ? "road routes where available, otherwise distance-based estimates" : "distance-based estimates (road routing unavailable)"}.
+          </p>
+
+          {chosen && expired && !pending && (
+            <p className="warnbox" style={{ marginTop: 12 }}>
+              <Icon name="warn" />
+              This search is more than 15 minutes old. Search again so the request uses the latest report and travel times.
+            </p>
+          )}
+          {pending && <p className="warnbox" role="status">The previous request may have reached the server. Retry the same request to recover its result.</p>}
+          {chosen && needsConfirm && !expired && (
+            <div className="warnbox confirmbox" style={{ marginTop: 12 }}>
+              <Icon name="warn" />
+              <div>
+                <b>Check with {shortName(chosen.name)} before requesting.</b> Not shown by the records:
+                <ul>
+                  {needsRoom && <li>Space for {d.intake.group_size} tonight: last night's report doesn't show it.</li>}
+                  {chosen.suitability.checks.filter((c) => c.verdict === "unknown").map((c) => (
+                    <li key={c.subject}>{c.reason}</li>
+                  ))}
+                </ul>
+                <label className="check">
+                  <input id="confirm-group" type="checkbox" checked={confirmed} disabled={!!pending || busy} onChange={(e) => { setConfirmed(e.target.checked); if (e.target.checked) setErr(null); }} />
+                  <span>Simulated confirmation: record that {shortName(chosen.name)} confirmed the points above for this group ({d.intake.group_size} {d.intake.group_size === 1 ? "person" : "people"}). In this demo no shelter is contacted.</span>
+                </label>
+              </div>
             </div>
-          </div>
-        )}
-        {err && <p className="errbox" role="alert" style={{ marginTop: 12 }}>{err}</p>}
+          )}
+          {err && <p className="errbox" role="alert" style={{ marginTop: 12 }}>{err}</p>}
+        </section>
         {chosen && (
-          <div className="desk-only option-action" style={{ marginTop: 14 }}>
+          <div className="desk-only option-action">
             <button className="btn btn-primary full" disabled={blocked} onClick={request}>{busy ? "Sending request…" : ctaLabel}</button>
             <p className="small muted" style={{ marginTop: 6 }}>The simulated caretaker has 3 minutes to reply. You can try another shelter if needed.</p>
           </div>
         )}
-      </section>
+      </div>
 
       <MapView numbered={numbered} pickup={d.intake.pickup} onNumbered={(code) => select(opts.findIndex((o) => o.code === code))} label="Map of the options and pickup point" />
 

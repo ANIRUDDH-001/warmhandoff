@@ -55,19 +55,23 @@ export default function CityPage() {
     else open(code);
   };
   const close = () => {
+    const code = sel;
     setSel(null);
-    requestAnimationFrame(() => trigger.current?.focus());
+    requestAnimationFrame(() => {
+      if (trigger.current?.isConnected) { trigger.current.focus(); return; }
+      if (code) document.querySelector<HTMLElement>(`[data-shelter-code="${CSS.escape(code)}"]`)?.focus();
+    });
   };
 
   function shelterRow(m: CityShelter) {
-    return <button key={m.code} className="shelter-row" onClick={() => open(m.code)}>
+    return <button key={m.code} className="shelter-row" data-shelter-code={m.code} onClick={() => open(m.code)}>
       <span><strong>{shortName(m.name)}</strong><span className="small muted">Code {m.code} · {typeName[m.type]}{m.lat === null || m.lng === null ? " · No map location" : ""}</span>
         <span className={`ev ${kind(m)}`}><i />{status[kind(m)]}</span></span>
       <span className="evidence-value">{m.last_night_count !== null ? `${m.last_night_count}/${m.capacity}` : "—"}<span className="small muted">{m.last_night_count !== null ? dayName(city!.last_night) : "No report"}</span></span>
     </button>;
   }
 
-  return <div className="city-wrap">
+  return <div className={`city-wrap ${sel ? "shelter-open" : ""}`}>
     <header className="city-head">
       <div><h1 className="t">Tonight in Delhi</h1><p className="sub">Shelter reporting for the night of {dayName(city.last_night)}. Confirm space with the shelter before travelling.</p></div>
       <Link to="/new" className="btn btn-primary"><Icon name="plus" />Start a referral</Link>
@@ -80,7 +84,7 @@ export default function CityPage() {
     <div className="city-grid" style={view === "list" ? { gridTemplateColumns: "minmax(0,1fr)" } : undefined}>
       {view === "map" && <section className="city-map" aria-label="Shelter map">
         <MapView dots={dots} onDot={onMapDot} label="Map of Delhi night shelters coloured by their latest report" fit={false} />
-        <div className="legend" aria-label="Map legend">{Object.entries(status).map(([key, label]) => <span key={key} className={`ev ${key}`}><i />{label}</span>)}<span className="small muted" style={{gridColumn:"1/-1"}}>Cluster rings show the share of each reporting status. Select a cluster to zoom in.</span></div>
+        <div className="legend" aria-label="Map legend">{Object.entries(status).map(([key, label]) => <span key={key} className={`ev ${key}`}><i />{label}</span>)}<span className="small muted" style={{gridColumn:"1/-1"}}>Cluster rings show the share of each reporting status. Select a cluster to zoom or open co-located shelters.</span></div>
       </section>}
       <section className="city-directory" aria-label="Shelter directory">
         <div className="directory-controls">
