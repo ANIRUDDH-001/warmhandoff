@@ -75,7 +75,7 @@ REQUESTED ──hold──> HELD ──arrived──> ARRIVED
   - A save sends the version it was shown. If a hold or another save happened in between, it is refused (`pool_changed`) and the card reloads. `free` can never be set below what is held (`below_held`).
   - Earlier, saving the count from a second card could silently re-open beds a first card had just held. Regression test: `test_stale_place_count_cannot_reopen_a_held_place`.
 - **Holds cannot oversell.** A hold moves places from `available` to `held` in a DynamoDB transaction with the condition `available ≥ group size`. Arrival removes them from both `held` and `free`; cancel, decline or expiry returns them to `available`.
-- **Live race tests** (`scripts/race_test.py`, run against production 17 Dec):
+- **Live race tests** (`scripts/p0_live.py`, run against production 17 Dec):
   - 20 parallel creates with one idempotency key → 1 referral.
   - 8 parallel holds for 3 places → 3 held, 5 refused.
   - A stale place count re-sent after the holds → refused (`pool_changed`).
@@ -146,4 +146,4 @@ Spending controls: the free plan with credits, an AWS Budgets alert, throttling,
   - `tests/test_reference.py` and `tests/test_boundaries.py` hold the golden checks and hand-written edge cases (exactly full, filed at the cut-off, 12 km, missing capacity or coordinates, ties).
   - Limitation: the same builder wrote both implementations and the golden table, so a shared misreading of the spec would not be caught.
 - CI (`.github/workflows/ci.yml`): gitleaks, backend tests, frontend type-check, tests and build. The pre-commit hook runs gitleaks and the tests before every commit.
-- Live checks against the deployed stack: `scripts/race_test.py` (concurrency) and the Playwright scripts in `scripts/e2e/` (referral flow on desktop and mobile, error and offline states, map fallback with the Referer stripped). Results are in `docs/AWS_CHECKLIST.md`.
+- Live checks against the deployed stack: `scripts/p0_live.py` (concurrency) and the Playwright scripts in `scripts/e2e/` (referral flow on desktop and mobile, error and offline states, map fallback with the Referer stripped). Results are in `docs/AWS_CHECKLIST.md`.

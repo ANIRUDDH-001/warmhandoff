@@ -51,6 +51,6 @@ VITE_MAP_KEY=<Amazon Location API key restricted to map tiles and your origins>
 
 Deploy the backend: `cd backend && sam build && sam deploy --stack-name warmhandoff --region ap-southeast-2 --capabilities CAPABILITY_IAM --resolve-s3 --parameter-overrides AllowedOrigins="http://localhost:5173,https://<your-domain>"`
 
-Live concurrency check: `python scripts/race_test.py <api-url> 8 3` (8 parallel holds for 3 places must give exactly 3 holds).
+Live concurrency check: `python scripts/p0_live.py <api-url> 8 3` (8 parallel holds for 3 places must give exactly 3 holds).
 
 See [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) for how every part works.
