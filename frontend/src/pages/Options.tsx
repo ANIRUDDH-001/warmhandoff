@@ -392,7 +392,7 @@ function Comparison({ options }: { options: Option[] }) {
   </details>;
 }
 function eLabel(o: Option) {
-  return o.evidence.last_count === null ? "No report" : `${o.evidence.last_count}/${o.capacity} on ${dayName(o.evidence.last_night!)}; ${o.evidence.tier === "A" ? "latest night" : "earlier evidence"}; ${o.evidence.had_room ? "historical room" : "room unconfirmed"}`;
+  return o.evidence.last_count === null ? "No report" : `${o.evidence.last_count}/${o.capacity} on ${dayName(o.evidence.last_night!)}; ${o.evidence.tier === "A" ? "latest night" : "earlier evidence"}; ${o.evidence.had_room === true ? "historical room" : o.evidence.had_room === false ? "insufficient historical room" : "room unknown"}`;
 }
 function suitLabel(o: Option) { return o.suitability.verdict === "yes" ? "Listing supports requirement" : "Needs confirmation"; }
 function travelLabel(o: Option) { return `${minutes(o.travel.seconds)} · ${km(o.travel.meters)} · ${o.travel.source === "road" ? "road" : "distance-based estimate"}`; }

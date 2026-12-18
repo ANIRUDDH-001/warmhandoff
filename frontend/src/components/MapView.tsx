@@ -122,8 +122,24 @@ export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumb
           const center = f.geometry.coordinates as [number, number];
           el.onclick = async event => {
             event.stopPropagation();
-            const zoom = await (m.getSource("dots") as GeoJSONSource).getClusterExpansionZoom(id);
-            m.easeTo({center, zoom, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 300});
+            const source = m.getSource("dots") as GeoJSONSource;
+            try {
+              const leaves = await source.getClusterLeaves(id, total, 0);
+              // Identical coordinates never separate by zoom. Open the directory's
+              // co-located shelter choices directly instead of zooming indefinitely.
+              const first = leaves[0];
+              if (first?.geometry.type === "Point" && leaves.every(leaf =>
+                leaf.geometry.type === "Point" && leaf.geometry.coordinates[0] === first.geometry.coordinates[0] &&
+                leaf.geometry.coordinates[1] === first.geometry.coordinates[1])) {
+                handlers.current.onDot?.(String(first.properties?.id));
+                return;
+              }
+              const zoom = await source.getClusterExpansionZoom(id);
+              m.easeTo({center, zoom, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 300});
+            } catch {
+              // A filter can replace the source while expansion is being resolved.
+              // The directory stays usable and a new cluster can be selected.
+            }
           };
           const marker = new maplibregl.Marker({element: el}).setLngLat(center).addTo(m);
           clusterMarkers.set(id, marker);

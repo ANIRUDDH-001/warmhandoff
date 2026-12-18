@@ -241,6 +241,32 @@ async function run(browser, viewport) {
     await page.locator("button.btn-primary:visible", { hasText: "Find shelters" }).first().click();
     await page.waitForURL(/\/options/);
     assert.equal(afterReferral, undefined);
+    // Independently exercise outcome-specific presentation with a local decision fixture.
+    const original = await page.evaluate(() => JSON.parse(sessionStorage.getItem("wh.decision")));
+    const show = async (decision) => {
+      await page.evaluate(value => sessionStorage.setItem("wh.decision", JSON.stringify(value)), decision);
+      await page.reload();
+      await page.getByRole("heading", {name:"Where to take them"}).waitFor();
+    };
+    const normal = {...original, outcome:"recommend", options:original.options.map(o=>({...o,suitability:{verdict:"yes",checks:[{subject:"group",verdict:"yes",reason:"The listing supports this group."}]}}))};
+    await show(normal);
+    await page.getByText("Start with #1.", {exact:false}).waitFor();
+    await page.getByText("Compare two shelters", {exact:true}).click();
+    await page.getByLabel("First shelter").selectOption(normal.options[1].code);
+    assert.equal(await page.getByLabel("Second shelter").inputValue(), normal.options[0].code);
+    await page.getByText("#1 ranks ahead.", {exact:true}).waitFor();
+    await show({...original, outcome:"abstain", notes:["The latest DUSIB report is too old to say anything about tonight."],
+      options: original.options.map(o => ({...o, evidence_group: 1, needs_capacity_confirmation: true, evidence:{...o.evidence,tier:"B"}})),
+      set_aside:[{code:"001",name:"Example excluded shelter",reason:"Conflicting suitability requirement"}], set_aside_count:1,
+      unverified_nearby:[{code:"002",name:"Example nearby shelter",straight_m:600,suitability:"unknown",evidence:{...original.options[0].evidence,tier:"C",last_count:null}}]});
+    await page.getByText("We can't recommend a shelter for this group.", {exact:false}).waitFor();
+    await page.getByText("The latest DUSIB report is too old to say anything about tonight.").waitFor();
+    await page.getByRole("heading", {name:"Nearby shelters to check separately"}).waitFor();
+    await page.getByRole("button", {name:"Show 1 nearby shelters set aside"}).click();
+    await page.getByText(/Conflicting suitability requirement/).waitFor();
+    await show({...original,outcome:"abstain",options:[]});
+    await page.getByRole("heading",{name:"No shelter within reach suits this group"}).waitFor();
+    assert.equal(await page.locator(".cta-bar button").count(),0);
     assert.equal(maxRequests, 1);
     console.log(`Passed fixture-backed smoke at ${viewport.width}×${viewport.height}`);
   } finally { await context.close(); }
