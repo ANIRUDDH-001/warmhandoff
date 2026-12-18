@@ -17,7 +17,7 @@ Naming (D-56): "MVP" and "post-MVP phases 1–4" are historical. The next real *
 | **P0 hardening (18 Dec)** | ✅ | D-44–D-55; `tests/test_p0.py`; `docs/P0_VERIFICATION.md` (local + live) |
 | Suitability F4 + wheelchair inference | ✅ | D-44, D-45; `domain/suitability.py`; addendum `EVALUATION_ADDENDUM_P0.md` |
 | Spec reconciliation (§5.2 de-addiction, §5.4 confirmation, 12 km reach) | ✅ | D-44, D-52, D-53 (spec amendments recorded in the decision log; the spec file keeps its original text) |
-| UI redesign | ⏸ | The current look is not final. Mockups are functional references only; a new premium direction needs approval first (handover §12) |
+| UI redesign (Phase 2) | ✅ | Hearth implementation and browser verification; see [Phase 2 verification](PHASE2_VERIFICATION.md) |
 | Submission (video, writeup, public repo, teardown) | ⏸ | Deferred by the team |
 | Hindi text | ⏸ | Deferred; strings should move to one message table first |
 
@@ -62,37 +62,35 @@ Implementation checkpoint `b795c3c` (on `main`; baseline `p0-baseline` preserved
 | E16 E2E | ✅ | Local fixture-controlled smoke desktop/mobile integrated into CI; real AWS isolated workflow and live browser request/hold/cancel on both viewports. No forced provider outage. |
 | E17 architecture | ✅ | HLD/LLD, indexed reads, transaction boundaries, pagination, retry, failure modes and privacy in walkthrough §10. |
 | E18 AWS efficiency | ✅ | Actual infrastructure, Free plan, service limits and bounded execution logs verified. 24h invocation metric query returned no datapoints; documented workload estimates and cost drivers. |
-| Design directions | ✅ | [Clickable gallery](mockups/phase1-directions.html) with desktop/mobile City, Intake, Compare, Journey and Caretaker in two directions. Implementation awaits approval. |
-| Broader product options | ✅ | [Decision gate](PHASE1_PRODUCT_OPTIONS.md): recommend Hearth, operational intelligence and optional bounded multi-group explorer, subject to approval. |
+| Design directions | ✅ | [Clickable gallery](mockups/phase1-directions.html) with desktop/mobile City, Intake, Compare, Journey and Caretaker in two directions. Hearth was approved and implemented in Phase 2. |
+| Broader product options | ✅ | [Decision gate](PHASE1_PRODUCT_OPTIONS.md): Hearth approved and implemented. Operational intelligence and the bounded multi-group explorer remain approval-gated. |
 
-## 3. Phase 3 UI implementation plan (after mockup approval only)
+## 3. Phase 2 product experience (approved Hearth, 18 Dec)
 
-E3, E6 and E9 are done (P0). E10 comes first. The screens below are functional references only: the visual design will be redone (handover §12).
+The approved concept is [Hearth](mockups/phase1-directions.html). Implementation follows the existing API and D-40/D-44–D-64. See [Phase 2 verification](PHASE2_VERIFICATION.md) for screenshots, regression checks, live smoke and limitations.
 
-- **A. City.** Map markers grouped with one status per shelter: reported last night (room / full / over capacity) / earlier reports only / no report in 7 nights. Three separate indicators: occupancy among reporting shelters, reporting coverage, capacity coverage. A searchable list is the accessible alternative and the no-tiles fallback. A stacked-location list handles shelters at the same coordinates.
-  *Accept:* a keyboard user can reach every shelter without the map; tiles blocked → list within 15 s (D-38).
-- **B. Shelter detail.** 7-night chart with values, axes, a capacity line and distinct "no report" slots. Report dates and filing times, location confidence, "label says" kept separate from "confirmed".
-  *Accept:* the chart's data is also in a table for screen readers; the sheet opens and closes with Enter/Escape and returns focus.
-- **C. Landmark search.**
-  - Curated landmarks ship in the bundle and need no API call.
-  - Amazon Location runs via our backend: 250 ms debounce; `AbortController` cancels stale requests and drops stale responses by sequence number; Delhi bounding box and `IN` filter.
-  - The curated list includes spelling variants (Kashmere/Kashmiri Gate, Nizamuddin/Nizammudin).
-  - Per-session cap (E11). The query text is never logged or stored, and results are not stored.
-  - The pick is rounded to about 100 m before it leaves the device, and the user confirms the pin.
-  *Accept:* offline → curated list still works; 10 fast keystrokes → at most 2 API calls; logs contain no query text.
-- **D. Recommendation and compare.**
-  - The first contact carries the reason, suitability evidence, the last count as a meter and travel time marked as road or straight-line.
-  - Any two options can be compared.
-  - Nearer unverified shelters sit in a separate box with a "check before going" path.
-  - Server-enforced confirmation stays.
-  *Accept:* no value is shown as "better" unless it decided the order; sticky bar never covers warnings (the warning sits above it in the flow).
-- **E. Caretaker (simulated).** Listed capacity, empty, held and unreserved places. Last update, request deadlines, hold expiry, extend / decline / arrived. Conflicts are shown inline at the input, and the version is captured at edit start (E3).
-  *Accept:* concurrent edit test shows the inline conflict with the new numbers and the user's draft kept.
-- **F. Cross-cutting.** One message table for UI strings (ready for Hindi). Focus management on route change and sheets. 44 px touch targets. `prefers-reduced-motion`. WCAG AA contrast.
-  *Accept:* axe scan clean on all screens; keyboard-only run of the main flow.
+| Product area | Status | Implementation |
+|---|---|---|
+| Shell and design system | ✅ | Forest, linen and warm amber; editorial titles; shared controls and status styling; desktop and mobile navigation including the simulated shelter view |
+| City and shelter details | ✅ | Actual Amazon Location map with evidence-composition clusters, co-located selection, searchable status-filtered directory, historical occupancy and coverage, accessible report table and source/location labels |
+| Intake | ✅ | Group and suitability controls, searchable curated landmarks, map and location pickup, explicit approximate-area confirmation; draft retained |
+| Recommendations | ✅ | First contact and alternative options, evidence/filing dates, comparison of arbitrary displayed options, nearby unverified evidence, server-bound confirmation, expiry and retry |
+| Referrals and caretaker | ✅ | Simulated role context, timeline, held/reply states, active and completed requests, explicit capacity saves and visible pool counts, version-conflict recovery and release through referral cancellation |
+| Accessibility and deployment | ✅ | Six city/intake widths; desktop and mobile fixture workflows and automated checks; live isolated simulated workflows; frontend-only deployment |
 
-Exit for phase 3: approved mockups implemented; desktop (1280×800) and mobile (375×812) checks on the deployed stack; keyboard and slow-network (Fast 3G) checks; results recorded.
+External Amazon Location autocomplete is deferred (D-57). Curated landmark search uses the existing bundled records, so no additional geocoding infrastructure or privacy surface is needed. Full localization, real caretaker authentication and provider changes remain deferred.
 
-## 4. Earlier plan (kept for history)
+## 4. Phase 3 approval gate
+
+Pending explicit approval. Recommended order from [Phase 1 product options](PHASE1_PRODUCT_OPTIONS.md):
+
+1. Operational intelligence over real historical reporting gaps and pressure, with denominators, temporal provenance and referral entry points (4–7 h).
+2. Bounded multi-group allocation explorer using explicitly simulated confirmed capacity, fairness and greedy comparisons (7–12 h).
+3. Field usability improvements and curated landmark expansion if time remains (4–8 h, with separate translation review for localization).
+4. Submission packaging, demo video and final verification (3–5 h).
+
+No Phase 3 development has started. Preserve private repository visibility, the AWS Free plan, historical evaluation artifacts and baseline tags.
+
+## 5. Earlier plan (kept for history)
 
 MVP phases 0–5 were completed 17 Dec, phase 6 (Bedrock intake) stays off behind a flag while model access is restricted, and the app works fully without it (D-06). The post-MVP plan (D-29) set phases 1 correctness, 2 evaluation, 3 UI, 4 submission; 1 and 2 are done as above.
