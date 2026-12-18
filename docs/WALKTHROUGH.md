@@ -236,3 +236,13 @@ The API Lambda reads the same CURRENT pointer and sanitized S3 object as City. T
 The scenario comparisons use the same 12 km straight-line search scope and suitability function as referrals. Unknown suitability is shown as a call to clarify. A supported verdict means that the listing supports the stated scenario. No personal intake or simulated capacity enters these comparisons.
 
 See [the public contract](INSIGHTS_API.md), [local results and screenshots](PHASE3A_VERIFICATION.md) and [deployment handover](PHASE3A_HANDOVER.md).
+
+## 13. Phase 3B — Allocation explorer
+
+Open the Allocation explorer from Shelter intelligence. Load **Capacity competition**, check feasibility and calculate. The two-person fictional group takes shelter 191 in the sequential baseline because it is closer to Kashmere Gate ISBT. That leaves too few simulated places for the three-person group. The exact plan moves the first group to shelter 202 and fits the second at 191. Expand the order sensitivity results or move the second group earlier to see when the baseline reaches the same result.
+
+The API assembles one matrix with the existing suitability assessment and Haversine distance. Review the matrix before adding a simulation confirmation. The **Step-free access needs confirmation** example keeps the unknowns specific to each group and shelter. Editing a group, pickup, order, candidate or simulated count clears the previous assessment and results. Changing the objective or a confirmation clears results and keeps the assessment visible. Try **Groups-first or people-first** for an example where priority changes the number of groups and people accommodated.
+
+The solver holds one remaining simulated capacity per shelter and examines the feasible assignments including an unallocated choice. It compares complete-group coverage, people coverage and total straight-line travel, then breaks remaining ties by stable identifiers. The sequential allocator reads the same matrix and capacities. The Lambda responds in memory. A shelter's historical evidence stays visible in the scenario editor and carries no simulated capacity into the operational referral flow.
+
+See the [allocation API contract](ALLOCATION_API.md), [independent evaluation](ALLOCATION_EVALUATION.md), [local checks](PHASE3B_VERIFICATION.md) and [handover](PHASE3B_HANDOVER.md).

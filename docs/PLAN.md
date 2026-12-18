@@ -85,9 +85,8 @@ External Amazon Location autocomplete is deferred (D-57). Curated landmark searc
 Phase 3A was approved on 18 December. The feature branch adds reporting gaps, historical pressure and documented access analysis to Hearth. See [local verification](PHASE3A_VERIFICATION.md) and [cross-device handover](PHASE3A_HANDOVER.md) for the deployment gate and remaining checks.
 
 1. Phase 3A operational intelligence over published historical data. Production deployment is pending on the original device.
-2. Phase 3B bounded multi-group allocation explorer (7–12 h). Implementation awaits explicit approval.
-3. Field usability improvements and curated landmark expansion if time remains (4–8 h, with separate translation review for localization).
-4. Submission packaging, demo video and final verification (3–5 h).
+2. Phase 3B bounded multi-group allocation explorer, approved on 18 December. See the [API](ALLOCATION_API.md), [simulated evaluation](ALLOCATION_EVALUATION.md), [local verification](PHASE3B_VERIFICATION.md) and [cross-device handover](PHASE3B_HANDOVER.md).
+3. Phase 4 requires approval. Deploy and verify Phases 3A and 3B together on the original device, then finish reliability work, documentation and submission. Feature scope is frozen.
 
 Preserve private repository visibility, the AWS Free plan, historical evaluation artifacts and baseline tags.
 
