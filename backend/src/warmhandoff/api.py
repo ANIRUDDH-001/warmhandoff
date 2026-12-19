@@ -732,6 +732,58 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float, query: d
     return 200, ref_view(r, now)
 
 
+MAX_BODY = 20_000
+MAX_DEPTH = 8  # the deepest valid request (allocation: body > groups > group > people > person > needs) is 6
+
+
+def _depth(value: Any) -> int:
+    """Nesting depth, iteratively (a hostile body must not recurse the validator)."""
+    deepest, stack = 0, [(value, 1)]
+    while stack:
+        v, d = stack.pop()
+        if isinstance(v, (dict, list)):
+            deepest = max(deepest, d)
+            if deepest > MAX_DEPTH:
+                return deepest
+            stack.extend((x, d + 1) for x in (v.values() if isinstance(v, dict) else v))
+    return deepest
+
+
+def _no_constant(name: str):
+    raise ValueError(f"{name} is not JSON")  # NaN, Infinity and -Infinity are Python extensions, not JSON
+
+
+def parse_body(event: dict, endpoint: str) -> dict:
+    """The request body as a bounded JSON object, or a 4xx ``ApiError``. Only client-input failures are
+    mapped here (bad base64, bad UTF-8, invalid or over-deep JSON); application errors still surface as 500."""
+    raw = event.get("body") or ""
+    if len(raw) > MAX_BODY * 4 // 3 + 4:
+        raise ApiError(413, "too_large", "Request too large.")
+    if event.get("isBase64Encoded"):
+        try:
+            raw = base64.b64decode(raw, validate=True).decode("utf-8")
+        except ValueError as e:  # binascii.Error and UnicodeDecodeError are ValueErrors
+            raise ApiError(400, "invalid_body", "The request body is not valid base64 text.") from e
+    if len(raw) > MAX_BODY:
+        raise ApiError(413, "too_large", "Request too large.")
+    if not raw:
+        return {}
+    hook = None
+    if endpoint == "allocation":
+        from .allocation_api import strict_object as hook
+    try:
+        body = json.loads(raw, object_pairs_hook=hook, parse_constant=_no_constant)
+    except ApiError:
+        raise
+    except (ValueError, RecursionError) as e:
+        raise ApiError(400, "invalid_json", "Send a valid bounded JSON object.") from e
+    if not isinstance(body, dict):
+        raise ApiError(400, "invalid_json", "Send a JSON object.")
+    if _depth(body) > MAX_DEPTH:
+        raise ApiError(400, "invalid_json", "Send a valid bounded JSON object.")
+    return body
+
+
 def handler(event, context):
     now = time.time()
     http = (event.get("requestContext") or {}).get("http") or {}
@@ -744,24 +796,7 @@ def handler(event, context):
     status, payload = 500, {"error": {"code": "internal", "message": "Something went wrong. Try again."}}
     retry_after = None
     try:
-        raw = event.get("body") or ""
-        if event.get("isBase64Encoded"):
-            import base64
-
-            raw = base64.b64decode(raw).decode()
-        if len(raw) > 20_000:
-            raise ApiError(413, "too_large", "Request too large.")
-        if raw and endpoint == "allocation":
-            from .allocation_api import strict_object
-
-            try:
-                body = json.loads(raw, object_pairs_hook=strict_object)
-            except (ValueError, RecursionError) as e:
-                raise ApiError(400, "invalid_json", "Send a valid bounded JSON object.") from e
-        else:
-            body = json.loads(raw) if raw else {}
-        if not isinstance(body, dict):
-            raise ApiError(400, "invalid_json", "Send a JSON object.")
+        body = parse_body(event, endpoint)
         status, payload = route(method, path, headers, body, now, event.get("queryStringParameters"), http.get("sourceIp"))
     except json.JSONDecodeError:
         status, payload = 400, {"error": {"code": "invalid_json", "message": "Send a JSON object."}}
