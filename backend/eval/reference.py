@@ -1,6 +1,6 @@
 """Independent reference evaluator for suitability and outcomes.
 
-Written from the design spec (docs/superpowers/specs/2026-12-17-warmhandoff-design.md §5.2, §5.3)
+Written from the original design spec (§5.2, §5.3; not part of the public repository)
 and decisions D-15 and D-25, **without importing production suitability code**: this module does
 not import ``warmhandoff.domain.suitability`` and has its own label parser.
 

@@ -8,7 +8,7 @@ States and allowed transitions (``TRANSITIONS``; checked in code *and* in every 
 A fallback starts a new *attempt*: ``attempt_seq`` goes up by one and every attempt-specific field
 (hold time, extension, confirmation) is replaced or removed, so nothing carries over to another shelter.
 
-Guarantees (docs/CODEX_HANDOVER.md, "Referral state machine")
+Guarantees (docs/ARCHITECTURE.md, "Referral state machine")
 * Every transition is one DynamoDB transaction: a version- and state-conditioned update of the
   referral, an append-only audit event, and (for holds, releases, arrivals) the place pool.
 * Server time is authoritative. Every action is conditioned on ``expires_at > now``; every read expires

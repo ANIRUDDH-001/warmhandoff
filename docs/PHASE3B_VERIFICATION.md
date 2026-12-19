@@ -26,4 +26,4 @@ The screenshots are section captures from the actual local browser. Fixed naviga
 
 ## Deferred checks
 
-SAM validation and change-set review, production API Gateway/CORS and service timing, live S3 publication, Vercel promotion, map tiles, and a live isolated referral journey are Phase 4 tasks. This phase used archived inputs and local mocks. Axe is an automated check. Production keyboard, screen-reader and device testing remain part of final field verification. See the [quantitative evaluation](ALLOCATION_EVALUATION.md) and [handover checklist](PHASE3B_HANDOVER.md).
+SAM validation and change-set review, production API Gateway/CORS and service timing, live S3 publication, Vercel promotion, map tiles, and a live isolated referral journey are Phase 4 tasks. This phase used archived inputs and local mocks. Axe is an automated check. Production keyboard, screen-reader and device testing remain part of final field verification. See the [quantitative evaluation](ALLOCATION_EVALUATION.md) and [release verification](FINAL_VERIFICATION.md), where the Phase 4 checks were completed.

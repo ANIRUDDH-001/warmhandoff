@@ -1,6 +1,6 @@
 # Phase 3A verification
 
-18 December 2026 · Local regression and archived data. [API contract](INSIGHTS_API.md) · [Cross-device handover](PHASE3A_HANDOVER.md)
+18 December 2026 · Local regression and archived data. [API contract](INSIGHTS_API.md) · [Release verification](FINAL_VERIFICATION.md)
 
 ## Baseline and corrections
 
@@ -82,4 +82,4 @@ These captures use the sanitized 18:09 IST publication and the local fixture-bac
 | Pressure and evidence | [Pressure directory](phase3a-screenshots/pressure-directory-1280.png) | [Shelter detail](phase3a-screenshots/shelter-detail-390.png) |
 | Scenario comparison | [AIIMS wheelchair scenario](phase3a-screenshots/scenario-1280.png) | [AIIMS wheelchair scenario](phase3a-screenshots/scenario-390.png) |
 
-Production deployment, live data and map verification, SAM deployment validation on the original device and a live isolated referral check are deferred. The [handover](PHASE3A_HANDOVER.md) records the sequence.
+Production deployment, live data and map verification, SAM deployment validation on the original device and a live isolated referral check are deferred. They were completed in Phase 4; see [FINAL_VERIFICATION.md](FINAL_VERIFICATION.md).

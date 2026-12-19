@@ -118,16 +118,16 @@ REQUESTED ──hold──> HELD ──arrived──> ARRIVED
 
 | Resource | Use |
 |---|---|
-| API Gateway HTTP API | Public API; CORS limited to the Vercel domain and localhost; throttled at 20 rps, burst 40 |
+| API Gateway HTTP API | Public API; CORS limited to the production Vercel origin (local development uses the Vite proxy); throttled at 20 rps, burst 40 |
 | Lambda: Api, Ingest, Expiry | Python 3.12; no reserved concurrency (the account limit is 10) |
 | DynamoDB (on-demand) | Snapshot pointer, shelter facts, referrals, events, place counts |
-| S3 | Sanitised snapshots, with a lifecycle rule |
+| S3 | Sanitised snapshots; a lifecycle rule removes superseded snapshots after 30 days |
 | EventBridge Scheduler | 3-hourly ingest plus one-time expiry backstops |
 | Amazon Location | Route matrix (server), map tiles (browser key), one-off stored geocodes |
 | SSM Parameter Store | Session signing key |
 | CloudWatch Logs | 3-day retention |
 
-Spending controls: the free plan with credits, an AWS Budgets alert, throttling, short log retention, and routing only for the shortlist. Bedrock is switched off (D-06), and the app needs no AI to work.
+Spending controls: the free plan with credits, an AWS Budgets alert, throttling, short log retention, and routing only for the shortlist. Bedrock was never enabled (D-06); the released app uses no generative AI.
 
 ## 8. Testing
 
@@ -136,13 +136,14 @@ Spending controls: the free plan with credits, an AWS Budgets alert, throttling,
   - Suitability and ranking rules.
   - The referral state machine, including concurrency and expiry.
   - API shape and privacy.
-- `frontend/src/format.test.ts`: formatting helpers.
+- Frontend unit tests (Vitest): formatting helpers and the API client's session and retry rules.
+- Backend total at release: 504 tests (`docs/FINAL_VERIFICATION.md`).
 - **Historical replay** (`backend/eval/replay.py`, results in `docs/RESULTS.md`):
   - Replays 6 past nights at 23:00 IST using only report cells filed by then. `tests/test_replay.py` rewrites every later cell and checks that no pick changes, so the future cannot leak in.
   - Each pick is scored by that night's own report: spare beds, full, or no report. A report is not an admission, so "spare beds" never means "would have been accepted".
   - Compares the ranking with three simple baselines, and a candidate change on separate dev and test nights, using rules fixed in code before the test run.
 - **Reference evaluation** (`backend/eval/reference_eval.py`, results in `docs/REFERENCE_EVAL.md`):
-  - `eval/reference.py` is a second implementation of the suitability, room and outcome rules, written from the design spec. It never imports production's suitability code, so production is not used as its own answer key. Where the spec is open it accepts a set of answers instead of guessing one.
+  - `eval/reference.py` is a second implementation of the suitability, room and outcome rules, written from the original design spec. It never imports production's suitability code, so production is not used as its own answer key. Where the spec is open it accepts a set of answers instead of guessing one.
   - `eval/golden_suitability.csv` holds expected verdicts written by hand from real DUSIB names and invented adversarial ones (for example "Ladies Park Road (Men)").
   - Every disagreement is classed: *unsafe* (production says suits without evidence), *excludes* (hides a usable shelter), *conservative* (asks to confirm what the spec settles).
   - `tests/test_reference.py` and `tests/test_boundaries.py` hold the golden checks and hand-written edge cases (exactly full, filed at the cut-off, 12 km, missing capacity or coordinates, ties).
@@ -151,7 +152,7 @@ Spending controls: the free plan with credits, an AWS Budgets alert, throttling,
 - Live checks against the deployed stack: `scripts/p0_live.py` (concurrency) and the Playwright scripts in `scripts/e2e/` (referral flow on desktop and mobile, error and offline states, map fallback with the Referer stripped). Results are in `docs/AWS_CHECKLIST.md`.
 
 ## 9. P0 hardening (18 Dec): what changed and how to explain it
-Full detail: `docs/CODEX_HANDOVER.md` §11 and decisions D-44 to D-57. In short:
+Full detail: decisions D-44 to D-57 and [P0_VERIFICATION.md](P0_VERIFICATION.md); the resulting contracts are in [ARCHITECTURE.md](ARCHITECTURE.md). In short:
 - **Suitability:** a de-addiction need is never met by a men's label. Wheelchair access is never inferred from a "Handicapped" label or a ground floor. Both stay "unknown" and need confirmation.
 - **Retries are safe:** the same Idempotency-Key with the same request returns the same referral for 24 h, even after the recommendation expired. A changed request with the same key is refused. One recommendation can start only one referral.
 - **Beds can't be double-counted:**
@@ -237,7 +238,7 @@ The API Lambda reads the same CURRENT pointer and sanitized S3 object as City. T
 
 The scenario comparisons use the same 12 km straight-line search scope and suitability function as referrals. Unknown suitability is shown as a call to clarify. A supported verdict means that the listing supports the stated scenario. No personal intake or simulated capacity enters these comparisons.
 
-See [the public contract](INSIGHTS_API.md), [local results and screenshots](PHASE3A_VERIFICATION.md) and [deployment handover](PHASE3A_HANDOVER.md).
+See [the public contract](INSIGHTS_API.md), [local results and screenshots](PHASE3A_VERIFICATION.md) and [release verification](FINAL_VERIFICATION.md).
 
 ## 13. Phase 3B — Allocation explorer
 
@@ -247,7 +248,7 @@ The API assembles one matrix with the existing suitability assessment and Havers
 
 The solver holds one remaining simulated capacity per shelter and examines the feasible assignments including an unallocated choice. It compares complete-group coverage, people coverage and total straight-line travel, then breaks remaining ties by stable identifiers. The sequential allocator reads the same matrix and capacities. The Lambda responds in memory. A shelter's historical evidence stays visible in the scenario editor and carries no simulated capacity into the operational referral flow.
 
-See the [allocation API contract](ALLOCATION_API.md), [independent evaluation](ALLOCATION_EVALUATION.md), [local checks](PHASE3B_VERIFICATION.md) and [handover](PHASE3B_HANDOVER.md).
+See the [allocation API contract](ALLOCATION_API.md), [independent evaluation](ALLOCATION_EVALUATION.md), [local checks](PHASE3B_VERIFICATION.md) and [release verification](FINAL_VERIFICATION.md).
 
 ## 14. Phase 4: red-team remediation and release (19 Dec)
 

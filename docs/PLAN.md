@@ -7,7 +7,7 @@ Status key: ✅ done · ◐ partial · ☐ pending · ⏸ deferred (intentionall
 
 ## 1. Where things stand
 
-Naming (D-56): "MVP" and "post-MVP phases 1–4" are historical. The next real **Phase 1 starts after Codex verifies the P0 baseline** (`docs/CODEX_HANDOVER.md`). Baseline: tag `p0-baseline`; rollback: tag `pre-p0`.
+Naming (D-56): "MVP" and "post-MVP phases 1–4" are historical. The next real **Phase 1 starts after Codex verifies the P0 baseline** (engineering reference now in `docs/ARCHITECTURE.md`). Baseline: tag `p0-baseline`; rollback: tag `pre-p0`.
 
 | Area | Status | Evidence |
 |---|---|---|
@@ -42,12 +42,12 @@ Naming (D-56): "MVP" and "post-MVP phases 1–4" are historical. The next real *
 | E14 | Correlation ids | ☐ | JSON log per request | Request id in errors and logs; no bodies logged | Pending (P2) |
 | E15 | Latency targets | ☐ | Not measured (distinct from throttling and failures) | p95 targets in the old plan | Pending (P2) |
 | E16 | E2E and fault tests | ◐ | 328 backend tests incl. P0 concurrency, boundaries and scheduler-failure injection (local); live P0 script | Committed Playwright smoke | Pending (P1) |
-| E17 | Architecture and API contract | ✅ | `docs/CODEX_HANDOVER.md` §3–§9 | Every route and error code listed | Handover |
+| E17 | Architecture and API contract | ✅ | `docs/ARCHITECTURE.md` | Every route and error code listed | Handover |
 | E18 | Free-tier usage | ◐ | Budgets, 3-day logs; reconciler adds ≈ 8,640 Lambda + Scheduler invocations / month (free tier) | Monthly usage table | Pending (P2) |
 
 ## 2A. Phase 1 engineering (18 Dec)
 
-Implementation checkpoint `b795c3c` (on `main`; baseline `p0-baseline` preserved). See [independent verification and measurements](PHASE1_VERIFICATION.md), [architecture walkthrough §10](WALKTHROUGH.md#10-phase-1-engineering-18-dec), and [product decision gate](PHASE1_PRODUCT_OPTIONS.md).
+Implementation checkpoint `b795c3c` (on `main`; baseline `p0-baseline` preserved). See [independent verification and measurements](PHASE1_VERIFICATION.md), [architecture walkthrough §10](WALKTHROUGH.md#10-phase-1-engineering-18-dec).
 
 | Item | Current status | Evidence / remaining work |
 |---|---|---|
@@ -63,12 +63,12 @@ Implementation checkpoint `b795c3c` (on `main`; baseline `p0-baseline` preserved
 | E16 E2E | ✅ | Local fixture-controlled smoke desktop/mobile integrated into CI; real AWS isolated workflow and live browser request/hold/cancel on both viewports. No forced provider outage. |
 | E17 architecture | ✅ | HLD/LLD, indexed reads, transaction boundaries, pagination, retry, failure modes and privacy in walkthrough §10. |
 | E18 AWS efficiency | ✅ | Actual infrastructure, Free plan, service limits and bounded execution logs verified. 24h invocation metric query returned no datapoints; documented workload estimates and cost drivers. |
-| Design directions | ✅ | [Clickable gallery](mockups/phase1-directions.html) with desktop/mobile City, Intake, Compare, Journey and Caretaker in two directions. Hearth was approved and implemented in Phase 2. |
-| Broader product options | ✅ | [Decision gate](PHASE1_PRODUCT_OPTIONS.md): Hearth approved and implemented. Operational intelligence and the bounded multi-group explorer remain approval-gated. |
+| Design directions | ✅ | Clickable gallery (internal mockups, not in the public repository) with desktop/mobile City, Intake, Compare, Journey and Caretaker in two directions. Hearth was approved and implemented in Phase 2. |
+| Broader product options | ✅ | Internal decision gate (D-66 onwards): Hearth approved and implemented. Operational intelligence and the bounded multi-group explorer remain approval-gated. |
 
 ## 3. Phase 2 product experience (approved Hearth, 18 Dec)
 
-The approved concept is [Hearth](mockups/phase1-directions.html). Implementation follows the existing API and D-40/D-44–D-64. See [Phase 2 verification](PHASE2_VERIFICATION.md) for screenshots, regression checks, live smoke and limitations.
+The approved concept is Hearth (D-66). Implementation follows the existing API and D-40/D-44–D-64. See [Phase 2 verification](PHASE2_VERIFICATION.md) for screenshots, regression checks, live smoke and limitations.
 
 | Product area | Status | Implementation |
 |---|---|---|
@@ -83,13 +83,13 @@ External Amazon Location autocomplete is deferred (D-57). Curated landmark searc
 
 ## 4. Phase 3 operational intelligence and approval gate
 
-Phase 3A was approved on 18 December. The feature branch adds reporting gaps, historical pressure and documented access analysis to Hearth. See [local verification](PHASE3A_VERIFICATION.md) and [cross-device handover](PHASE3A_HANDOVER.md) for the deployment gate and remaining checks.
+Phase 3A was approved on 18 December. The feature branch adds reporting gaps, historical pressure and documented access analysis to Hearth. See [local verification](PHASE3A_VERIFICATION.md). The deployment gate was completed in Phase 4 ([FINAL_VERIFICATION.md](FINAL_VERIFICATION.md)).
 
 1. Phase 3A operational intelligence over published historical data. Deployed to production on 19 December.
-2. Phase 3B bounded multi-group allocation explorer, approved on 18 December. See the [API](ALLOCATION_API.md), [simulated evaluation](ALLOCATION_EVALUATION.md), [local verification](PHASE3B_VERIFICATION.md) and [cross-device handover](PHASE3B_HANDOVER.md).
-3. Phase 4 (approved 19 December): red-team remediation, backend deploy, release merge and production verification are done (`docs/FINAL_VERIFICATION.md`). Left for the team: demo video, making the repository public, and submitting. Feature scope stays frozen.
+2. Phase 3B bounded multi-group allocation explorer, approved on 18 December. See the [API](ALLOCATION_API.md), [simulated evaluation](ALLOCATION_EVALUATION.md), [local verification](PHASE3B_VERIFICATION.md).
+3. Phase 4 (approved 19 December): red-team remediation, backend deploy, release merge and production verification are done (`docs/FINAL_VERIFICATION.md`). The repository was made public on 19 December after the release privacy, secret and redistribution checks. Left for the team: the demo video and the submission form. Feature scope stays frozen.
 
-Preserve private repository visibility, the AWS Free plan, historical evaluation artifacts and baseline tags.
+Preserve the AWS Free plan, historical evaluation artifacts and baseline tags.
 
 ## 5. Earlier plan (kept for history)
 

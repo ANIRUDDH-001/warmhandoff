@@ -25,7 +25,7 @@ All fixes are on branch `phase4-remediation`. Each fix has a test that fails on 
 | F-17 Stored legacy summary says 20 over capacity; read paths compute 19 | Info | **Left as is.** It is a Phase 2 field that the new read paths recompute (shelter 831 has capacity 0). It is not shown in the UI. | — |
 | F-18 Map chunk is 1,032 kB | Info | **Not changed.** It is already lazy-loaded behind the map, and splitting MapLibre is not worth the risk this close to release. | — |
 | F-19 No PITR, no API access logs, no deletion protection, no ingest decision log | Info | **Partly fixed.** DynamoDB deletion protection is on, and ingest logs each publish, skip or reject decision. PITR and API access logs cost money, so they are left off pending approval. | `2fbe4e7`, `bb4d7eb` |
-| F-20 Internal working documents are tracked | Info | **For the team to decide** before the repository is made public. No secrets or personal paths were found. | — |
+| F-20 Internal working documents are tracked | Info | **Resolved 19 Dec.** Agent configuration, handovers, the superseded design spec and mockups were removed from the tree and archived privately; the engineering handover became `docs/ARCHITECTURE.md`. Earlier commits still contain them. No secrets or personal paths were found. | release cleanup |
 
 ## Review of test quality
 
