@@ -1,9 +1,9 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, lazy, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
 import { NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, currentWorkspace, resetWorkspace } from "./api";
 import type { City } from "./types";
 import { ago, dateTime, dayName } from "./format";
-import { Icon, Logo } from "./components/ui";
+import { Icon, Loading, Logo } from "./components/ui";
 import CityPage from "./pages/City";
 import IntakePage from "./pages/Intake";
 import OptionsPage from "./pages/Options";
@@ -12,6 +12,9 @@ import ReferralsPage from "./pages/Referrals";
 import CaretakerPage from "./pages/Caretaker";
 import AboutPage from "./pages/About";
 import { usePolling } from "./polling";
+
+const InsightsPage = lazy(() => import("./pages/Insights"));
+const AllocationPage = lazy(() => import("./pages/Allocation"));
 
 interface CityState {
   city: City | null;
@@ -135,6 +138,8 @@ export default function App() {
         <main id="main" className="main" tabIndex={-1}>
           <Routes>
             <Route path="/" element={<CityPage />} />
+            <Route path="/insights" element={<Suspense fallback={<Loading label="Opening shelter intelligence…" />}><InsightsPage /></Suspense>} />
+            <Route path="/allocation" element={<Suspense fallback={<Loading label="Opening allocation explorer…" />}><AllocationPage /></Suspense>} />
             <Route path="/new" element={<IntakePage />} />
             <Route path="/new/options" element={<OptionsPage />} />
             <Route path="/referrals" element={<ReferralsPage />} />

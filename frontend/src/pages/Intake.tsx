@@ -4,29 +4,11 @@ import { api, ApiError } from "../api";
 import MapView from "../components/Map";
 import { Icon } from "../components/ui";
 import { categoryName } from "../format";
-import type { Category, IntakeIn, PersonIn, Tri } from "../types";
+import { blankPerson, CATS, NEEDS, PRESETS, TRI } from "../intakeFields";
+import type { IntakeIn, PersonIn } from "../types";
 
 export const DRAFT = "wh.intake";
 export const DECISION = "wh.decision";
-
-const CATS: Category[] = ["woman", "man", "transgender", "girl", "boy", "child", "not_disclosed"];
-const NEEDS: { key: keyof PersonIn["needs"]; label: string; hint: string }[] = [
-  { key: "wheelchair", label: "Uses a wheelchair or can't use stairs", hint: "Floor level on a shelter's name is never treated as step-free access." },
-  { key: "deaddiction", label: "Wants de-addiction support", hint: "Some shelters are for de-addiction only." },
-  { key: "unwell", label: "Unwell or just left hospital", hint: "For an emergency, call 112 first." },
-];
-const TRI: { v: Tri; label: string }[] = [
-  { v: "no", label: "No" },
-  { v: "yes", label: "Yes" },
-  { v: "unknown", label: "Don't know" },
-];
-const PRESETS = [
-  { name: "Kashmere Gate ISBT", lat: 28.6676, lng: 77.2283 },
-  { name: "New Delhi Railway Station", lat: 28.643, lng: 77.2194 },
-  { name: "Jama Masjid", lat: 28.6507, lng: 77.2334 },
-  { name: "AIIMS", lat: 28.5672, lng: 77.21 },
-  { name: "Nizamuddin Station", lat: 28.5888, lng: 77.2536 },
-];
 
 function RadioChips<T extends string>({ label, options, selected, onChange }: { label: string; options: {value:T; text:ReactNode}[]; selected:T; onChange:(value:T)=>void }) {
   return <div className="seg" role="radiogroup" aria-label={label} onKeyDown={event => {
@@ -39,8 +21,6 @@ function RadioChips<T extends string>({ label, options, selected, onChange }: { 
   }}>{options.map(o => <button key={o.value} type="button" role="radio" aria-checked={selected === o.value} tabIndex={selected === o.value ? 0 : -1} className="chip" onClick={() => onChange(o.value)}>{o.text}</button>)}</div>;
 }
 
-const blank = (): PersonIn => ({ category: "not_disclosed", needs: { wheelchair: "unknown", deaddiction: "unknown", unwell: "unknown" } });
-
 function loadDraft(lineage?: string): IntakeIn {
   try {
     const d = sessionStorage.getItem(DRAFT);
@@ -51,7 +31,7 @@ function loadDraft(lineage?: string): IntakeIn {
   } catch {
     /* ignore */
   }
-  return { people: [blank()], pickup: null };
+  return { people: [blankPerson()], pickup: null };
 }
 
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
@@ -138,7 +118,7 @@ export default function IntakePage() {
             </div>
           ))}
           {f.people.length < 8 && (
-            <button className="addp" type="button" onClick={() => setF({ ...f, people: [...f.people, blank()] })}>
+            <button className="addp" type="button" onClick={() => setF({ ...f, people: [...f.people, blankPerson()] })}>
               <Icon name="plus" /> Add another person
             </button>
           )}

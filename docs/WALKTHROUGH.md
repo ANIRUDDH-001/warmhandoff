@@ -96,6 +96,8 @@ REQUESTED ──hold──> HELD ──arrived──> ARRIVED
 - `POST /sessions/caretaker` returns a *caretaker* token for the same workspace; this powers the simulated shelter view.
 - Every item is keyed by workspace, so two judges testing at the same time never see each other's referrals.
 - "Demo workspace" in the header starts a fresh workspace.
+- Tokens are stateless and last 12 hours. There is no per-token revocation; rotating the SSM key revokes every token at once (red-team F-13). A leaked token reaches only its own anonymous, fictional workspace.
+- Rate limits (D-77): per source (the gateway-provided source IP, stored only as an HMAC per time window), then per workspace, then globally, so one client cannot lock out everyone else.
 
 ## 6. Frontend
 
@@ -226,3 +228,23 @@ Hearth is the approved product design. The React routes and shared plain-CSS des
 - Volunteer referrals and the simulated caretaker share the same authoritative state machine. The caretaker displays listed and simulated pool capacity, captures the version when editing, retains the draft on conflict and surfaces completed requests. Release uses the existing cancellation or expiry path. History and arrival are labelled simulated.
 
 The Phase 2 frontend changes do not require changes to AWS resources or backend policy. See [PHASE2_VERIFICATION.md](PHASE2_VERIFICATION.md) for the browser and regression record.
+
+## 12. Phase 3A — Shelter intelligence
+
+Open Shelter intelligence from Tonight in Delhi. The nightly view displays numerical reporting and historical occupancy with comparable capacities. Investigate shelters filters repeated exceedance, intermittent reporting, full-window gaps, undated counts and missing locations. Its matrix aligns each shelter's counts with the seven observed dates. A selected shelter reuses the existing detail panel and checks its snapshot identity against the workspace. The referral link opens the normal intake and its pickup confirmation step.
+
+The API Lambda reads the same CURRENT pointer and sanitized S3 object as City. The history projection provides one fact per shelter and observed date. The analytics engine builds coverage, pressure and scenario comparisons from those facts. It reports an all-night dated cohort beside the nightly population, which can change as shelters file. A valid numerical count can survive with no usable filing time. Such counts enter numerical historical totals, and their filing uncertainty remains visible in detail. Referral evidence requires a validated timestamp at the decision cutoff and keeps the D-40 ordering.
+
+The scenario comparisons use the same 12 km straight-line search scope and suitability function as referrals. Unknown suitability is shown as a call to clarify. A supported verdict means that the listing supports the stated scenario. No personal intake or simulated capacity enters these comparisons.
+
+See [the public contract](INSIGHTS_API.md), [local results and screenshots](PHASE3A_VERIFICATION.md) and [deployment handover](PHASE3A_HANDOVER.md).
+
+## 13. Phase 3B — Allocation explorer
+
+Open the Allocation explorer from Shelter intelligence. Load **Capacity competition**, check feasibility and calculate. The two-person fictional group takes shelter 191 in the sequential baseline because it is closer to Kashmere Gate ISBT. That leaves too few simulated places for the three-person group. The exact plan moves the first group to shelter 202 and fits the second at 191. Expand the order sensitivity results or move the second group earlier to see when the baseline reaches the same result.
+
+The API assembles one matrix with the existing suitability assessment and Haversine distance. Review the matrix before adding a simulation confirmation. The **Step-free access needs confirmation** example keeps the unknowns specific to each group and shelter. Editing a group, pickup, order, candidate or simulated count clears the previous assessment and results. Changing the objective or a confirmation clears results and keeps the assessment visible. Try **Groups-first or people-first** for an example where priority changes the number of groups and people accommodated.
+
+The solver holds one remaining simulated capacity per shelter and examines the feasible assignments including an unallocated choice. It compares complete-group coverage, people coverage and total straight-line travel, then breaks remaining ties by stable identifiers. The sequential allocator reads the same matrix and capacities. The Lambda responds in memory. A shelter's historical evidence stays visible in the scenario editor and carries no simulated capacity into the operational referral flow.
+
+See the [allocation API contract](ALLOCATION_API.md), [independent evaluation](ALLOCATION_EVALUATION.md), [local checks](PHASE3B_VERIFICATION.md) and [handover](PHASE3B_HANDOVER.md).

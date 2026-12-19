@@ -71,6 +71,8 @@ h1.t,h2.t{font-family:var(--display);font-size:36px;letter-spacing:-.035em;font-
 .ev.a{color:var(--ok)} .ev.a i{background:var(--ok);border-radius:50%}
 .ev.b{color:var(--earlier)} .ev.b i{border:2.5px solid var(--earlier);border-radius:50%}
 .ev.c{color:var(--unk)} .ev.c i{width:10px;height:10px;border:2px dashed var(--unk);transform:rotate(45deg);margin:0 1px}
+.ev.u{color:#6d4984} .ev.u i{border:2px dashed currentColor;border-radius:50%}
+.chart .bar i.uncertain{background:#6d4984}
 .ev.x{color:var(--over)} .ev.x i{background:var(--over);border-radius:50%;position:relative}
 .ev.x i::after{content:"";position:absolute;left:3px;right:3px;top:5px;height:2px;background:#fff}
 .sim-tag{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--unk);border:1px dashed var(--unk);background:var(--unk-soft);border-radius:999px;padding:2px 9px;white-space:nowrap}
@@ -288,6 +290,7 @@ h1.t,h2.t{font-family:var(--display);font-size:36px;letter-spacing:-.035em;font-
 .city-wrap{max-width:1600px;margin:auto;padding:24px 32px}
 .city-head{display:flex;gap:16px;justify-content:space-between;align-items:flex-end;margin-bottom:22px}
 .city-head .sub{max-width:62ch}
+.city-actions{justify-content:flex-end}
 .city-metrics{display:grid;grid-template-columns:1.2fr 1fr 1fr;background:var(--card);border:1px solid var(--line);border-radius:var(--r-l);margin-bottom:20px}
 .city-metric{padding:18px 22px;border-right:1px solid var(--line);min-width:0}
 .city-metric:last-child{border:0}
@@ -338,6 +341,7 @@ h1.t,h2.t{font-family:var(--display);font-size:36px;letter-spacing:-.035em;font-
 @media(max-width:899px){
  .city-wrap{padding:16px}.city-head{align-items:flex-start;flex-direction:column;gap:12px}
  .city-head .btn{width:100%}.city-grid,.city-bottom{grid-template-columns:1fr}
+ .city-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
  .city-metrics{grid-template-columns:1fr 1fr}.city-metric:first-child{grid-column:1/-1;border-right:0;border-bottom:1px solid var(--line)}
  .city-metric{padding:14px}.city-metric .big{font-size:32px}
  .city-map{position:relative;top:auto}.city-map .map{height:320px}.city-map .legend{font-size:12px;gap:8px}

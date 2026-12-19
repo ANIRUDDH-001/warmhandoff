@@ -18,12 +18,14 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ..domain.history import city_summary, snapshot_facts
 from ..domain.suitability import labels_from_name
 from .parse import IST, Report, parse_report
 from .sanitise import sanitise
 from .validate import timestamp_plausible, validate_report
 
 log = logging.getLogger(__name__)
+log.setLevel(logging.INFO)  # the ingest Lambda never imports api.py, which is what sets the root to INFO
 
 SOURCE_URL = "https://www.delhishelterboard.in/occupancy-report/"
 USER_AGENT = "WarmHandoff/0.1 (hackathon project; fetches at most every 3 hours)"
@@ -70,40 +72,19 @@ def build_snapshot(report: Report, coords: dict, snapshot_id: str, warnings: lis
             "nights": nights,
         })
 
-    def night_count(sh, d=last.isoformat()):
-        return next((n["count"] for n in sh["nights"] if n["night"] == d), None)
-
-    reporting = [s for s in shelters if night_count(s) is not None]
-    by_type = []
-    for t in ("rcc", "porta_cabin", "tent", "special_drive", "temporary", "summer"):
-        rows = [s for s in shelters if s["type"] == t]
-        rep = [s for s in rows if night_count(s) is not None]
-        by_type.append({
-            "type": t, "locations": len(rows), "capacity": sum(s["capacity"] for s in rows),
-            "reporting": len(rep), "reporting_capacity": sum(s["capacity"] for s in rep),
-            "occupied": sum(night_count(s) for s in rep),
-        })
-    return {
+    snapshot = {
         "snapshot_id": snapshot_id,
         "source": SOURCE_URL,
         "page_generated_at": report.page_generated_at.isoformat(),
         "fetched_at": report.fetched_at.isoformat(),
         "nights": [d.isoformat() for d in report.nights],
         "last_night": last.isoformat(),
-        "summary": {
-            "shelters": len(shelters),
-            "capacity": sum(s["capacity"] for s in shelters),
-            "reporting": len(reporting),
-            "reporting_capacity": sum(s["capacity"] for s in reporting),
-            "occupied": sum(night_count(s) for s in reporting),
-            "silent_all_week": sum(1 for s in shelters if all(n["count"] is None for n in s["nights"])),
-            "over_capacity_last_night": sum(1 for s in reporting if night_count(s) > s["capacity"]),
-            "with_location": sum(1 for s in shelters if s["lat"] is not None),
-            "by_type": by_type,
-        },
         "warnings": warnings[:50],
         "shelters": shelters,
     }
+    days = tuple(report.nights)
+    snapshot["summary"] = city_summary(snapshot_facts(snapshot, days), days)
+    return snapshot
 
 
 MAX_CELL_REGRESSION = 0.05  # share of previously reported cells that may vanish before a page counts as partial
@@ -121,35 +102,64 @@ def snapshot_meta(snap: dict) -> dict:
             "semantic_hash": hashlib.sha256(semantic.encode()).hexdigest()[:16], "_cells": cells}
 
 
+def _filed(cell) -> str | None:
+    return cell[1] if isinstance(cell, tuple) else None
+
+
+def cell_changes(old_cells: dict, new: dict) -> dict:
+    """How the previously published cells fare on the new page, over the nights both pages cover (D-76).
+
+    * ``overlap``   previously reported cells (count present) on shared nights: the denominator;
+    * ``withdrawn`` cells whose count is gone: DUSIB removed or retracted it, or the page is partial;
+    * ``untimed``   cells that had a usable filing time and now have none (evidence ignores them);
+    * ``regressed`` cells whose filing time moved backwards (an older or mixed page, never a correction)."""
+    overlap = [k for k in old_cells if k[1] in new["nights"]]
+    withdrawn, untimed, regressed = [], [], []
+    for key in overlap:
+        before, after = _filed(old_cells[key]), new["_cells"].get(key)
+        if after is None:
+            withdrawn.append(key)
+        elif before and not _filed(after):
+            untimed.append(key)
+        elif before and datetime.fromisoformat(_filed(after)) < datetime.fromisoformat(before):
+            regressed.append(key)
+    return {"overlap": len(overlap), "withdrawn": sorted(withdrawn), "untimed": sorted(untimed),
+            "regressed": sorted(regressed)}
+
+
 def publication_decision(old: dict | None, new: dict, old_cells: dict | None) -> tuple[str, str]:
     """('publish' | 'skip' | 'reject', reason). Monotonic: never replaces newer evidence with older evidence.
 
-    * an older observed night, or an older newest report on the same night  -> reject (stale page or cache)
+    * an older observed night                                                -> reject (stale page or cache)
+    * an older newest filing on the same night, among cells still on the page -> reject (stale page or cache)
+    * any overlapping cell whose filing time moved backwards                 -> reject (older or mixed page)
     * identical counts, capacities and report times                          -> skip (nothing new)
-    * many previously reported cells now missing on overlapping nights       -> reject (partial page)
-    * changed values with the same or newer report frontier                  -> publish (DUSIB correction)
-    Missing stays missing: a vanished cell is never read as zero."""
+    * withdrawn + untimed cells > 5% of previously reported cells on shared
+      nights                                                                 -> reject (partial page)
+    * otherwise, including a few withdrawn cells                             -> publish (DUSIB correction)
+    A withdrawn cell is published as DUSIB now shows it: missing, hence unknown, never zero, and never carried
+    forward as if still reported (D-76). Exactly 5% is accepted; the limit is "more than 5%"."""
     if not old or "last_night" not in old:
         return "publish", "first snapshot with publication metadata"
     if new["last_night"] < old["last_night"]:
         return "reject", f"older night {new['last_night']} < {old['last_night']}"
-    if new["last_night"] == old["last_night"] and new["frontier"] < old.get("frontier", ""):
+    old_frontier = old.get("frontier", "")
+    if old_cells:  # a withdrawn cell must not make the remaining page look older than it is
+        kept = [_filed(v) for k, v in old_cells.items() if _filed(v) and _filed(new["_cells"].get(k))]
+        old_frontier = max(kept, default="")
+    if new["last_night"] == old["last_night"] and new["frontier"] < old_frontier:
         return "reject", "older newest report on the same night"
     if new["semantic_hash"] == old.get("semantic_hash"):
         return "skip", "unchanged"
     if old_cells:
-        overlap = [k for k in old_cells if k[1] in new["nights"]]  # nights both pages cover
-        gone = [k for k in overlap if k not in new["_cells"]]
-        if overlap and len(gone) / len(overlap) > MAX_CELL_REGRESSION:
-            return "reject", f"partial report: {len(gone)} of {len(overlap)} reported cells missing"
-        for key in overlap:
-            previous = old_cells[key]
-            current = new["_cells"].get(key)
-            if isinstance(previous, tuple) and previous[1]:
-                if current is None:
-                    return "reject", "previously timestamped shelter-night disappeared"
-                if not current[1] or datetime.fromisoformat(current[1]) < datetime.fromisoformat(previous[1]):
-                    return "reject", "older report timestamp for an overlapping shelter-night"
+        c = cell_changes(old_cells, new)
+        if c["regressed"]:
+            return "reject", f"older report timestamp for {len(c['regressed'])} overlapping shelter-night(s)"
+        lost = len(c["withdrawn"]) + len(c["untimed"])
+        if c["overlap"] and lost / c["overlap"] > MAX_CELL_REGRESSION:
+            return "reject", f"partial report: {lost} of {c['overlap']} reported cells missing or untimed"
+        if lost:
+            return "publish", f"correction: {lost} of {c['overlap']} reported cells withdrawn or untimed"
     return "publish", "newer or corrected report"
 
 
@@ -207,21 +217,50 @@ class Publisher:
             self.ddb.put_item(TableName=self.table, Item=item, ConditionExpression="attribute_not_exists(pk)")
         return sid
 
+    def retire(self, sid: str) -> bool:
+        """Mark a snapshot that is no longer served as superseded (F-06). The bucket lifecycle expires only
+        objects carrying this tag, so the snapshot CURRENT points to is never aged out, however long ingest
+        is rejected or down. Best effort: a failure leaves the object kept, never deleted."""
+        tags = {"TagSet": [{"Key": "state", "Value": "superseded"}]}
+        try:
+            for key in (f"snapshots/{sid}.json", f"sanitised/{sid}.html.gz"):
+                self.s3.put_object_tagging(Bucket=self.bucket, Key=key, Tagging=tags)
+            return True
+        except Exception as e:  # noqa: BLE001 - retention is housekeeping; it must never fail a publish
+            log.warning(json.dumps({"event": "retire_failed", "snapshot": sid, "error": type(e).__name__}))
+            return False
+
+
+def decision_log(action: str, reason: str, now: float, **fields) -> dict:
+    """One structured line per ingest run (D-76). Counts, identifiers and times only: never page text,
+    shelter names or contact details."""
+    entry = {"event": "ingest_decision", "action": action, "reason": reason[:200],
+             "ms": int((time.time() - now) * 1000), **{k: v for k, v in fields.items() if v is not None}}
+    (log.warning if action in ("reject", "failed") else log.info)(json.dumps(entry, sort_keys=True))
+    return entry
+
 
 def run(publisher: Publisher, fetcher=fetch, now: float | None = None, force: bool = False) -> dict:
     now = now or time.time()
     cur = publisher.current()
+    current_id = cur["snapshot_id"] if cur else None
     if cur and not force and now - cur["fetched_at"] < MIN_FETCH_INTERVAL:
-        return {"status": "skipped", "reason": "fetched recently", "snapshot_id": cur["snapshot_id"]}
+        decision_log("skip", "fetched recently", now, current=current_id)
+        return {"status": "skipped", "reason": "fetched recently", "snapshot_id": current_id}
+    stage, facts = "fetch", {}
     try:
         raw = fetcher()
+        stage = "sanitise"
         clean = sanitise(raw)
         del raw  # the contact-bearing page never leaves this function
+        stage = "parse"
         fetched_at = datetime.fromtimestamp(now, timezone.utc)
         report = parse_report(clean, fetched_at)
+        stage = "validate"
         result = validate_report(report, clean)
         if not result.ok:
             raise ValueError("validation failed: " + "; ".join(result.errors[:5]))
+        stage = "decide"
         digest = hashlib.sha256(clean.encode()).hexdigest()[:16]
         sid = fetched_at.astimezone(IST).strftime("%Y%m%dT%H%M") + "-" + digest[:6]
         snap = build_snapshot(report, load_coords(), sid, result.warnings)
@@ -233,24 +272,41 @@ def run(publisher: Publisher, fetcher=fetch, now: float | None = None, force: bo
         if cur:
             old_cells = publisher.cells(cur["snapshot_id"])
         action, reason = publication_decision(cur, meta, old_cells)
+        changes = cell_changes(old_cells, meta) if old_cells else None
+        facts = {"current": current_id, "candidate": sid, "last_night": meta["last_night"],
+                 "frontier": meta["frontier"], "cells": meta["cells"], "warnings": len(result.warnings),
+                 **({"overlap": changes["overlap"], "withdrawn": len(changes["withdrawn"]),
+                     "untimed": len(changes["untimed"]), "regressed": len(changes["regressed"])} if changes else {})}
         if action != "publish" and not (force and action == "skip"):
-            log.info(json.dumps({"event": "ingest_" + action, "reason": reason}))
+            decision_log(action, reason, now, **facts)
             publisher.record_attempt(action == "skip", f"{action}: {reason}", now)
             return {"status": "unchanged" if action == "skip" else "rejected", "reason": reason,
-                    "snapshot_id": cur["snapshot_id"] if cur else None}
+                    "snapshot_id": current_id}
+        if changes and (changes["withdrawn"] or changes["untimed"]):
+            # Provenance: which previously reported cells this page no longer reports. They are published as
+            # missing (unknown), exactly as DUSIB now shows them; nothing is carried forward (D-76).
+            snap["withdrawn_since_previous"] = {"previous": current_id,
+                                                "cells": [list(k) for k in changes["withdrawn"] + changes["untimed"]]}
+        stage = "publish"
         try:
             publisher.publish(snap, clean, digest, now, expected=cur, meta=meta)
         except publisher.ddb.exceptions.ConditionalCheckFailedException:
-            log.info(json.dumps({"event": "ingest_lost_race"}))
+            decision_log("lost_race", "another run published first", now, **facts)
             publisher.record_attempt(True, "lost race: another run published first", now)
-            return {"status": "lost_race", "snapshot_id": (publisher.current() or {}).get("snapshot_id")}
+            winner = (publisher.current() or {}).get("snapshot_id")
+            if winner != sid:  # an identical winner shares our object keys and must stay untagged
+                publisher.retire(sid)
+            return {"status": "lost_race", "snapshot_id": winner}
+        if current_id and current_id != sid:
+            publisher.retire(current_id)
+        decision_log("publish", reason, now, **facts)
         publisher.record_attempt(True, f"published {sid} ({reason})", now)
         return {"status": "published", "snapshot_id": sid, "warnings": len(result.warnings), "reason": reason}
     except Exception as e:  # keep last-known-good; record why
-        log.warning("ingest failed: %s", type(e).__name__)
-        publisher.record_attempt(False, f"{type(e).__name__}: {e}", now)
-        return {"status": "failed", "error": f"{type(e).__name__}: {e}"[:300],
-                "snapshot_id": cur["snapshot_id"] if cur else None}
+        message = f"{type(e).__name__}: {e}"[:300]
+        decision_log("failed", f"{stage}: {type(e).__name__}", now, error=message, **(facts or {"current": current_id}))
+        publisher.record_attempt(False, message, now)
+        return {"status": "failed", "error": message, "snapshot_id": current_id}
 
 
 def handler(event, context):  # Lambda entry point (EventBridge Scheduler)

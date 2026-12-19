@@ -1,8 +1,9 @@
 """HTTP API (API Gateway HTTP API, payload v2) for WarmHandoff.
 
-Public, read-only:   GET /health, GET /city, GET /shelters/{code}
+Public, read-only:   GET /health, GET /city, GET /shelters/{code}, GET /insights
 Sessions:            POST /sessions (volunteer), POST /sessions/caretaker
-Volunteer:           POST /options, POST /referrals, GET /referrals, GET /referrals/{id},
+Volunteer:           POST /options, POST /allocation/explore, POST /referrals,
+                     GET /referrals, GET /referrals/{id},
                      POST /referrals/{id}/cancel | /fallback | /extend
 Caretaker (simulated in the demo):
                      GET /caretaker/referrals, PUT /caretaker/places/{code},
@@ -23,18 +24,20 @@ import math
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 from . import auth
-from .domain.ranking import Decision, NightCount, ShelterFacts, StraightLineRouter, decide
+from .domain.history import DELHI, city_summary, filing_time, last_report, night_json, snapshot_facts, timestamp, window
+from .domain.insights import analyze
+from .domain.ranking import (IST, MAX_SNAPSHOT_AGE_DAYS, Decision, NightCount, ShelterFacts, StraightLineRouter, decide,
+                             evidence, evidence_group, latest_reported_night)
 from .domain.suitability import Category, Person
 from .referrals import DECLINE_REASONS, MAX_PLACES, Busy, Confirmation, Conflict, NotFound, Replay, Store, _dump, request_hash
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
 
-DELHI = (28.35, 28.95, 76.80, 77.40)
 MAX_PEOPLE = 8
 NEEDS = ("wheelchair", "deaddiction", "unwell")
 POLICY_VERSION = "2026-12-18.p1"  # D-40 ranking and D-44/D-45 suitability, bounded search lineage
@@ -66,6 +69,7 @@ def client(name: str):
 
 
 _snap: dict[str, Any] = {"checked": 0.0, "id": None, "data": None}
+_insight_cache: tuple[dict, dict] | None = None
 
 
 def current_snapshot(now: float) -> dict:
@@ -98,31 +102,70 @@ def store() -> Store:
     return Store(client("dynamodb"), os.environ["TABLE"], schedule=schedule_expiry)
 
 
-def take_quota(action: str, now: float, workspace: str | None = None) -> None:
-    """Fixed windows, counted atomically across Lambda containers; TTL only cleans expired counters."""
-    st = store()
-    limits = [("global", 3600, 300)] if action == "options" else [("global", 60, 30)]
-    if workspace:
-        limits.append((workspace, 60, 10))
-    ops = []
-    waits = []
-    for scope, period, limit in limits:
-        window = int(now) // period * period
-        waits.append(window + period - int(now))
-        ops.append({"Update": {"TableName": st.table,
-                               "Key": _dump({"pk": f"QUOTA#{action}#{scope}", "sk": str(window)}),
-                               "UpdateExpression": "SET #n = if_not_exists(#n, :zero) + :one, #ttl = :ttl",
-                               "ConditionExpression": "attribute_not_exists(#n) OR #n < :limit",
-                               "ExpressionAttributeNames": {"#n": "count", "#ttl": "ttl"},
-                               "ExpressionAttributeValues": _dump({":zero": 0, ":one": 1, ":limit": limit,
-                                                                   ":ttl": window + period + 3600})}})
+# Request quotas (D-77). Fixed windows: (bucket, seconds, limit). Checked in order, most specific first, each an
+# atomic single-item conditional update (no transaction, so a busy shared counter never conflicts). A request
+# refused by its source or workspace bucket consumes nothing further; one refused by the global ceiling has
+# used one unit of its source budget (conservative). "routing" is the paid Amazon Location budget: soft, the
+# search falls back to labelled straight-line estimates instead of failing.
+QUOTAS: dict[str, tuple[tuple[str, int, int], ...]] = {
+    "sessions": (("source", 600, 20), ("global", 600, 300)),
+    "options": (("source", 600, 60), ("workspace", 60, 10), ("global", 3600, 3000)),
+    "allocation": (("source", 60, 30), ("workspace", 60, 10), ("global", 60, 600)),
+    "routing": (("global", 3600, 300),),
+}
+
+
+def source_bucket(source_ip: Any) -> str:
+    """The network a request came from, as API Gateway saw it (``requestContext.http.sourceIp``; client
+    forwarding headers are never read). IPv6 is grouped by /64, the smallest block one subscriber usually
+    holds. Anything missing or malformed shares one strict bucket rather than escaping the limit."""
+    import ipaddress
+
     try:
-        st._tx(ops)
-    except Conflict as e:
-        if not e.failed:
-            raise
-        wait = max(waits[i] for i in e.failed)
-        raise ApiError(429, "rate_limit", "Too many requests. Try again after the limit resets.", wait) from e
+        ip = ipaddress.ip_address(str(source_ip).strip()) if source_ip else None
+    except ValueError:
+        ip = None
+    if ip is None:
+        return "unknown"
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return str(ipaddress.ip_network(f"{ip}/64", strict=False).network_address) if ip.version == 6 else str(ip)
+
+
+def _quota_key(action: str, scope: str, value: str, window: int) -> str:
+    """Workspaces are random and short-lived already. A source address is never stored: its key is an HMAC
+    over the address and the window, so keys cannot be linked across windows and expire with their TTL."""
+    if scope != "source":
+        return f"QUOTA#{action}#{value}"
+    digest = hmac.new(auth.signing_key(), f"quota|{action}|{value}|{window}".encode(), hashlib.sha256).hexdigest()
+    return f"QUOTA#{action}#src#{digest[:20]}"
+
+
+def take_quota(action: str, now: float, workspace: str | None = None, source: str | None = None,
+               soft: bool = False) -> bool:
+    """Count one request against every bucket of ``action``. Raises 429 with Retry-After (or returns False
+    when ``soft``) as soon as a bucket is full. TTL only cleans up expired counters; windows are explicit."""
+    st = store()
+    for scope, period, limit in QUOTAS[action]:
+        value = {"global": "global", "workspace": workspace, "source": source_bucket(source)}[scope]
+        if value is None:
+            continue
+        window = int(now) // period * period
+        try:
+            st.client.update_item(
+                TableName=st.table, Key=_dump({"pk": _quota_key(action, scope, value, window), "sk": str(window)}),
+                UpdateExpression="SET #n = if_not_exists(#n, :zero) + :one, #ttl = :ttl",
+                ConditionExpression="attribute_not_exists(#n) OR #n < :limit",
+                ExpressionAttributeNames={"#n": "count", "#ttl": "ttl"},
+                ExpressionAttributeValues=_dump({":zero": 0, ":one": 1, ":limit": limit,
+                                                 ":ttl": window + period + 3600}))
+        except st.client.exceptions.ConditionalCheckFailedException as e:
+            log.info(json.dumps({"event": "rate_limit", "action": action, "bucket": scope}))
+            if soft:
+                return False
+            raise ApiError(429, "rate_limit", "Too many requests. Try again after the limit resets.",
+                           window + period - int(now)) from e
+    return True
 
 
 def schedule_expiry(ws: str, rid: str, at: int, seq: int = 1) -> None:
@@ -188,12 +231,14 @@ def router():
 # ---------- snapshot views ----------
 
 
-def _facts(s: dict) -> ShelterFacts:
+def _facts(s: dict, cutoff: datetime | None) -> ShelterFacts:
+    nights = []
+    for n in s["nights"]:
+        observed = datetime.fromisoformat(n["night"]).date()
+        nights.append(NightCount(observed, n["count"], filing_time(n.get("reported_at"), observed, cutoff)))
     return ShelterFacts(
         s["code"], s["name"], s["type"], s["capacity"], s["lat"], s["lng"],
-        tuple(NightCount(datetime.fromisoformat(n["night"]).date(), n["count"],
-                         datetime.fromisoformat(n["reported_at"]) if n["reported_at"] else None)
-              for n in s["nights"]),
+        tuple(nights),
     )
 
 
@@ -202,32 +247,49 @@ def _meta(snap: dict) -> dict:
             "fetched_at": snap["fetched_at"], "last_night": snap["last_night"], "source": snap["source"]}
 
 
-def _last(s: dict) -> dict:
-    known = [n for n in s["nights"] if n["count"] is not None and n["reported_at"]]
-    if not known:
-        return {"count": None, "night": None, "reported_at": None}
-    n = known[-1]
-    return {"count": n["count"], "night": n["night"], "reported_at": n["reported_at"]}
-
-
 def city(now: float) -> dict:
     snap = current_snapshot(now)
+    days = window(snap)
+    facts = snapshot_facts(snap, days)
+    rows = {s["code"]: s for s in snap["shelters"]}
     return {
-        **_meta(snap), "summary": snap["summary"], "ingest": ingest_status(),
+        **_meta(snap), "summary": city_summary(facts, days), "ingest": ingest_status(),
         "shelters": [{
-            "code": s["code"], "name": s["name"], "type": s["type"], "capacity": s["capacity"],
-            "lat": s["lat"], "lng": s["lng"], "labels": s["labels"], "last": _last(s),
-            "last_night_count": next((n["count"] for n in s["nights"] if n["night"] == snap["last_night"]), None),
-        } for s in snap["shelters"]],
+            "code": s.code, "name": s.name, "type": s.shelter_type, "capacity": s.capacity,
+            "lat": s.lat, "lng": s.lng, "labels": rows[s.code]["labels"], "last": last_report(s),
+            "last_night_count": s.nights[-1].count if days else None,
+            "last_night_reported_at": night_json(s.nights[-1])["reported_at"] if days else None,
+            "observed_nights": sum(n.count is not None for n in s.nights),
+        } for s in facts],
     }
 
 
 def shelter(code: str, now: float) -> dict:
     snap = current_snapshot(now)
-    s = next((x for x in snap["shelters"] if x["code"] == code), None)
-    if not s:
+    rows = [x for x in snap["shelters"] if x["code"] == code]
+    if not rows:
         raise ApiError(404, "not_found", "No shelter with that code.")
-    return {**_meta(snap), "shelter": {k: v for k, v in s.items() if k != "nsid"}, "last": _last(s)}
+    facts, = snapshot_facts({**snap, "shelters": rows}, window(snap))
+    return {**_meta(snap), "shelter": {
+        "code": facts.code, "name": facts.name, "type": facts.shelter_type, "capacity": facts.capacity,
+        "lat": facts.lat, "lng": facts.lng, "coord_source": rows[0]["coord_source"],
+        "labels": rows[0]["labels"], "nights": [night_json(n) for n in facts.nights],
+    }, "last": last_report(facts)}
+
+
+def insights(now: float) -> dict:
+    global _insight_cache
+    snap = current_snapshot(now)
+    cached = _insight_cache
+    if cached is not None and cached[0] is snap:
+        results = cached[1]
+    else:
+        results = analyze(snap)
+        _insight_cache = (snap, results)
+    latest = results["latest_timestamped_night"]
+    today = datetime.fromtimestamp(now, IST).date()
+    stale = latest is None or (today - date.fromisoformat(latest)).days > MAX_SNAPSHOT_AGE_DAYS
+    return {**_meta(snap), **results, "schema_version": 1, "stale": stale, "ingest": ingest_status()}
 
 
 # ---------- intake ----------
@@ -291,9 +353,15 @@ def options(ws: str, body: dict, now: float) -> dict:
     snap = current_snapshot(now)
     pickup = (intake["pickup"]["lat"], intake["pickup"]["lng"])
     excluded, exclusion_start = _already_asked(ws, body.get("after_referral"), snap, now, intake)
-    d = decide([_facts(s) for s in snap["shelters"]], group_of(intake), pickup,
-               datetime.fromtimestamp(now, timezone.utc), router=router(), excluded_codes=frozenset(excluded))
+    cutoff = timestamp(snap["fetched_at"])
+    chosen = router()
+    paused = isinstance(chosen, LocationRouter) and not take_quota("routing", now, soft=True)
+    d = decide([_facts(s, cutoff) for s in snap["shelters"]], group_of(intake), pickup,
+               datetime.fromtimestamp(now, timezone.utc), router=StraightLineRouter() if paused else chosen,
+               excluded_codes=frozenset(excluded))
     out = decision_json(d)
+    if paused:
+        out["notes"].append("Road times are paused for now; travel times are straight-line estimates.")
     if excluded:
         names = {s["code"]: s["name"] for s in snap["shelters"]}
         out["set_aside"] = [{"code": c, "name": names.get(c, c), "reason": "Already asked for this group tonight"}
@@ -319,9 +387,65 @@ def options(ws: str, body: dict, now: float) -> dict:
     return {**_meta(snap), "intake": intake, "decision_id": saved["id"], "decision_expires_at": saved["expires_at"], **out}
 
 
+def evidence_basis(snap: dict, now: float) -> tuple[dict[str, ShelterFacts], str | None, bool]:
+    """The evidence a decision made at ``now`` on ``snap`` stands on: each shelter's facts, the newest night
+    with any filing (an empty newest page column adds nothing, D-75) and whether that night is too old."""
+    cutoff = timestamp(snap["fetched_at"])
+    facts = {s["code"]: _facts(s, cutoff) for s in snap["shelters"]}
+    at = datetime.fromtimestamp(now, timezone.utc)
+    latest = latest_reported_night(list(facts.values()), at)
+    return facts, (latest.isoformat() if latest else None), _too_old(latest, at)
+
+
+def _too_old(latest: date | None, at: datetime) -> bool:
+    return latest is None or (at.astimezone(IST).date() - latest).days > MAX_SNAPSHOT_AGE_DAYS
+
+
+EVIDENCE_KEYS = ("name", "capacity", "evidence_tier", "evidence_group", "had_room", "last_count", "last_night",
+                 "last_reported_at")
+
+
+def option_evidence(f: ShelterFacts, latest: str | None, stale: bool, now: float, group_size: int) -> dict:
+    """The stored-option fields that depend on the report, recomputed now, in the shape ``referral_option`` keeps."""
+    e = evidence(f, None if stale or latest is None else date.fromisoformat(latest),
+                 datetime.fromtimestamp(now, timezone.utc), group_size)
+    return {"name": f.name, "capacity": f.capacity, "evidence_tier": e.tier.name, "evidence_group": evidence_group(e),
+            "had_room": e.had_room, "last_count": e.last_count,
+            "last_night": e.last_night.isoformat() if e.last_night else None,
+            "last_reported_at": e.last_reported_at.isoformat() if e.last_reported_at else None}
+
+
+def stale_reason(receipt: dict, option: dict, group_size: int, snap: dict, now: float) -> str | None:
+    """Why a stored option no longer stands on the published evidence, or None if it still does (D-75).
+
+    * ``new_night``: a filing now exists for a newer night than the one the decision ranked against;
+    * ``report_too_old``: the decision's newest night has since aged past MAX_SNAPSHOT_AGE_DAYS;
+    * ``shelter_changed``: this shelter's own report (count, filing time, capacity or name) differs, or it
+      is no longer listed.
+    A republished snapshot whose only change is an empty new date column, or filings for other shelters on
+    the same night, leaves the option standing: it adds no evidence about this option."""
+    facts, latest, stale = evidence_basis(snap, now)
+    if latest != receipt.get("latest_night"):
+        return "new_night"
+    try:
+        stale_then = _too_old(date.fromisoformat(latest) if latest else None,
+                              datetime.fromisoformat(receipt["decision_time"]))
+    except (KeyError, TypeError, ValueError):
+        return "no_receipt"
+    if stale and not stale_then:
+        return "report_too_old"
+    f = facts.get(option.get("code"))
+    if f is None:
+        return "shelter_changed"
+    now_ev = option_evidence(f, latest, stale, now, group_size)
+    if any(option.get(k) != now_ev[k] for k in EVIDENCE_KEYS):
+        return "shelter_changed"
+    return None
+
+
 def _already_asked(ws: str, rid: Any, snap: dict, now: float, intake: dict) -> tuple[list[str], int]:
     """Shelters tried in the volunteer's previous referral, left out of a new search while no newer DUSIB
-    report exists (so the volunteer is not sent straight back to shelters that just declined or didn't reply)."""
+    reported night exists (so the volunteer is not sent straight back to shelters that just declined or didn't reply)."""
     if rid is None:
         return [], int(now)
     if not isinstance(rid, str) or not re.fullmatch(r"ref_[\w-]{6,20}", rid):
@@ -331,8 +455,8 @@ def _already_asked(ws: str, rid: Any, snap: dict, now: float, intake: dict) -> t
     started = int(receipt.get("exclusion_start", r["created_at"]))
     if r["intake"] != intake or now - started > 3600 or r["state"] not in ("DECLINED", "EXPIRED", "CANCELLED"):
         return [], int(now)
-    if receipt.get("snapshot_id") != snap["snapshot_id"]:
-        return [], int(now)  # newer evidence: everyone is back in
+    if receipt.get("snapshot_id") != snap["snapshot_id"] and evidence_basis(snap, now)[1] != receipt.get("latest_night"):
+        return [], int(now)  # a newer reported night: everyone is back in (an empty new column is not one, D-75)
     return sorted(set(receipt.get("excluded", [])) | set(r.get("tried", [r["current"]["code"]]))), started
 
 
@@ -437,10 +561,12 @@ def create_referral(ws: str, body: dict, now: float, idem_key: str) -> dict:
 _ROUTES = [
     ("GET", r"/health", "health"),
     ("GET", r"/city", "city"),
+    ("GET", r"/insights", "insights"),
     ("GET", r"/shelters/(?P<code>[0-9A-Za-z]{1,6})", "shelter"),
     ("POST", r"/sessions", "session"),
     ("POST", r"/sessions/caretaker", "caretaker_session"),
     ("POST", r"/options", "options"),
+    ("POST", r"/allocation/explore", "allocation"),
     ("POST", r"/referrals", "create"),
     ("GET", r"/referrals", "list"),
     ("GET", r"/referrals/(?P<rid>ref_[\w-]{6,20})", "get"),
@@ -452,11 +578,12 @@ _ROUTES = [
 ]
 
 
-def route(method: str, path: str, headers: dict, body: dict, now: float, query: dict | None = None) -> tuple[int, dict]:
+def route(method: str, path: str, headers: dict, body: dict, now: float, query: dict | None = None,
+          source: str | None = None) -> tuple[int, dict]:
     for m, pattern, name in _ROUTES:
         match = re.fullmatch(pattern, path)
         if match and m == method:
-            return dispatch(name, match.groupdict(), headers, body, now, query or {})
+            return dispatch(name, match.groupdict(), headers, body, now, query or {}, source)
     raise ApiError(404, "not_found", "No such endpoint.")
 
 
@@ -496,15 +623,18 @@ def _page_params(query: dict, scope: str, prefix: str) -> tuple[int, str | None]
         raise ApiError(400, "invalid_page", "Invalid page limit or cursor.") from e
 
 
-def dispatch(name: str, p: dict, headers: dict, body: dict, now: float, query: dict | None = None) -> tuple[int, dict]:
+def dispatch(name: str, p: dict, headers: dict, body: dict, now: float, query: dict | None = None,
+             source: str | None = None) -> tuple[int, dict]:
     if name == "health":
         return 200, {"ok": True, "time": int(now)}
     if name == "city":
         return 200, city(now)
+    if name == "insights":
+        return 200, insights(now)
     if name == "shelter":
         return 200, shelter(p["code"], now)
     if name == "session":
-        take_quota("sessions", now)
+        take_quota("sessions", now, source=source)
         ws = auth.new_workspace()
         return 201, {"token": auth.issue(ws, "volunteer"), "workspace": ws, "role": "volunteer"}
     if name == "caretaker_session":
@@ -513,8 +643,16 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float, query: d
                      "simulated": True}
     if name == "options":
         ws = _session(headers, "volunteer").workspace
-        take_quota("options", now, ws)
+        take_quota("options", now, ws, source)
         return 200, options(ws, body, now)
+    if name == "allocation":
+        from .allocation_api import explore
+
+        ws = _session(headers, "volunteer").workspace
+        if query:
+            raise ApiError(400, "invalid_query", "Allocation requests accept a JSON body only.")
+        take_quota("allocation", now, ws, source)
+        return 200, explore(ws, body, now)
 
     st = store()
     if name in ("create", "list", "get", "events", "vol_action"):
@@ -541,8 +679,10 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float, query: d
             return 200, ref_view(st.get(ws, p["rid"], now), now)
         if p["act"] == "fallback":
             _only(body, {"confirmed_suitability", "confirmed_capacity", "confirm_code"})
+            snap = current_snapshot(now)
             r = st.fallback(ws, p["rid"], now=now, confirm=_confirmation(body),
-                            current_night=current_snapshot(now)["last_night"])
+                            still_valid=lambda item, option: stale_reason(
+                                item.get("receipt") or {}, option, item["intake"]["group_size"], snap, now))
         else:
             _only(body, set())
             r = {"cancel": st.cancel, "extend": st.request_extension}[p["act"]](ws, p["rid"], now=now)
@@ -592,6 +732,58 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float, query: d
     return 200, ref_view(r, now)
 
 
+MAX_BODY = 20_000
+MAX_DEPTH = 8  # the deepest valid request (allocation: body > groups > group > people > person > needs) is 6
+
+
+def _depth(value: Any) -> int:
+    """Nesting depth, iteratively (a hostile body must not recurse the validator)."""
+    deepest, stack = 0, [(value, 1)]
+    while stack:
+        v, d = stack.pop()
+        if isinstance(v, (dict, list)):
+            deepest = max(deepest, d)
+            if deepest > MAX_DEPTH:
+                return deepest
+            stack.extend((x, d + 1) for x in (v.values() if isinstance(v, dict) else v))
+    return deepest
+
+
+def _no_constant(name: str):
+    raise ValueError(f"{name} is not JSON")  # NaN, Infinity and -Infinity are Python extensions, not JSON
+
+
+def parse_body(event: dict, endpoint: str) -> dict:
+    """The request body as a bounded JSON object, or a 4xx ``ApiError``. Only client-input failures are
+    mapped here (bad base64, bad UTF-8, invalid or over-deep JSON); application errors still surface as 500."""
+    raw = event.get("body") or ""
+    if len(raw) > MAX_BODY * 4 // 3 + 4:
+        raise ApiError(413, "too_large", "Request too large.")
+    if event.get("isBase64Encoded"):
+        try:
+            raw = base64.b64decode(raw, validate=True).decode("utf-8")
+        except ValueError as e:  # binascii.Error and UnicodeDecodeError are ValueErrors
+            raise ApiError(400, "invalid_body", "The request body is not valid base64 text.") from e
+    if len(raw) > MAX_BODY:
+        raise ApiError(413, "too_large", "Request too large.")
+    if not raw:
+        return {}
+    hook = None
+    if endpoint == "allocation":
+        from .allocation_api import strict_object as hook
+    try:
+        body = json.loads(raw, object_pairs_hook=hook, parse_constant=_no_constant)
+    except ApiError:
+        raise
+    except (ValueError, RecursionError) as e:
+        raise ApiError(400, "invalid_json", "Send a valid bounded JSON object.") from e
+    if not isinstance(body, dict):
+        raise ApiError(400, "invalid_json", "Send a JSON object.")
+    if _depth(body) > MAX_DEPTH:
+        raise ApiError(400, "invalid_json", "Send a valid bounded JSON object.")
+    return body
+
+
 def handler(event, context):
     now = time.time()
     http = (event.get("requestContext") or {}).get("http") or {}
@@ -604,17 +796,8 @@ def handler(event, context):
     status, payload = 500, {"error": {"code": "internal", "message": "Something went wrong. Try again."}}
     retry_after = None
     try:
-        raw = event.get("body") or ""
-        if event.get("isBase64Encoded"):
-            import base64
-
-            raw = base64.b64decode(raw).decode()
-        if len(raw) > 20_000:
-            raise ApiError(413, "too_large", "Request too large.")
-        body = json.loads(raw) if raw else {}
-        if not isinstance(body, dict):
-            raise ApiError(400, "invalid_json", "Send a JSON object.")
-        status, payload = route(method, path, headers, body, now, event.get("queryStringParameters"))
+        body = parse_body(event, endpoint)
+        status, payload = route(method, path, headers, body, now, event.get("queryStringParameters"), http.get("sourceIp"))
     except json.JSONDecodeError:
         status, payload = 400, {"error": {"code": "invalid_json", "message": "Send a JSON object."}}
     except ApiError as e:
@@ -638,6 +821,8 @@ def handler(event, context):
             log.error(json.dumps({"route": endpoint, "method": method, "request_id": request_id,
                                   "error": type(e).__name__}))
     response_headers = {"content-type": "application/json", "cache-control": "no-store"}
+    if endpoint == "allocation":
+        response_headers["cache-control"] = "private, no-store"
     if retry_after:
         response_headers["retry-after"] = str(retry_after)
     if request_id:
@@ -645,7 +830,7 @@ def handler(event, context):
         if status >= 400:
             payload["error"]["request_id"] = request_id
     body = json.dumps(payload, default=str)
-    if status == 200 and endpoint in ("city", "shelter"):
+    if status == 200 and endpoint in ("city", "shelter", "insights"):
         tag = '"' + hashlib.sha256(body.encode()).hexdigest() + '"'
         response_headers.update({"etag": tag, "cache-control": "public, max-age=60, must-revalidate"})
         if tag in [x.strip() for x in headers.get("if-none-match", "").split(",")]:

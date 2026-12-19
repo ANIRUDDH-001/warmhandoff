@@ -431,11 +431,14 @@ class Store:
         return self.get(ws, rid, now)
 
     def fallback(self, ws: str, rid: str, now: float | None = None, confirm: Confirmation | None = None,
-                 current_night: str | None = None) -> dict:
+                 still_valid: Callable[[dict, dict], str | None] | None = None) -> dict:
         """Start the next attempt with the next stored option, after a decline, expiry or cancellation.
 
-        Freshness (D-48): only within FALLBACK_SECONDS of the recommendation and while the DUSIB report it
-        was based on is still the newest; otherwise the volunteer must search again."""
+        Freshness (D-48, as clarified by D-75): only within FALLBACK_SECONDS of the recommendation, and only
+        while the evidence behind the stored option is unchanged. ``still_valid(item, option)`` is the API's
+        check against the published snapshot: it returns ``None`` when the option still stands, else the
+        reason it went stale (a newer reported night, the report becoming too old, or a change in that
+        shelter's own report). Otherwise the volunteer must search again."""
         now = time.time() if now is None else now
         item = self.get(ws, rid, now, with_events=False)
         if item["state"] not in RETRYABLE:
@@ -446,10 +449,12 @@ class Store:
             raise Conflict("No more options in this search. Search again to see what's new, or contact DUSIB.",
                            code="options_exhausted")
         made = item.get("decision_created_at", item["created_at"])
-        based_on = (item.get("receipt") or {}).get("latest_night")
-        if now - made > FALLBACK_SECONDS or (current_night and based_on and current_night != based_on):
-            raise Conflict("These options are too old to use. Search again.", code="options_stale")
         option = item["options"][nxt]
+        reason = "too_old" if now - made > FALLBACK_SECONDS else (still_valid(item, option) if still_valid else None)
+        if reason:
+            log.info(json.dumps({"event": "fallback_stale", "reason": reason, "attempt": nxt}))
+            raise Conflict("These options are too old to use. Search again.", code="options_stale",
+                           detail={"reason": reason})
         seq = _seq(item) + 1
         conf = check_confirmation(option, confirm, seq, now)
         expires = int(now) + REPLY_SECONDS

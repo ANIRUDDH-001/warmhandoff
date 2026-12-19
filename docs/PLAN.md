@@ -80,16 +80,15 @@ The approved concept is [Hearth](mockups/phase1-directions.html). Implementation
 
 External Amazon Location autocomplete is deferred (D-57). Curated landmark search uses the existing bundled records, so no additional geocoding infrastructure or privacy surface is needed. Full localization, real caretaker authentication and provider changes remain deferred.
 
-## 4. Phase 3 approval gate
+## 4. Phase 3 operational intelligence and approval gate
 
-Pending explicit approval. Recommended order from [Phase 1 product options](PHASE1_PRODUCT_OPTIONS.md):
+Phase 3A was approved on 18 December. The feature branch adds reporting gaps, historical pressure and documented access analysis to Hearth. See [local verification](PHASE3A_VERIFICATION.md) and [cross-device handover](PHASE3A_HANDOVER.md) for the deployment gate and remaining checks.
 
-1. Operational intelligence over real historical reporting gaps and pressure, with denominators, temporal provenance and referral entry points (4–7 h).
-2. Bounded multi-group allocation explorer using explicitly simulated confirmed capacity, fairness and greedy comparisons (7–12 h).
-3. Field usability improvements and curated landmark expansion if time remains (4–8 h, with separate translation review for localization).
-4. Submission packaging, demo video and final verification (3–5 h).
+1. Phase 3A operational intelligence over published historical data. Production deployment is pending on the original device.
+2. Phase 3B bounded multi-group allocation explorer, approved on 18 December. See the [API](ALLOCATION_API.md), [simulated evaluation](ALLOCATION_EVALUATION.md), [local verification](PHASE3B_VERIFICATION.md) and [cross-device handover](PHASE3B_HANDOVER.md).
+3. Phase 4 requires approval. Deploy and verify Phases 3A and 3B together on the original device, then finish reliability work, documentation and submission. Feature scope is frozen.
 
-No Phase 3 development has started. Preserve private repository visibility, the AWS Free plan, historical evaluation artifacts and baseline tags.
+Preserve private repository visibility, the AWS Free plan, historical evaluation artifacts and baseline tags.
 
 ## 5. Earlier plan (kept for history)
 

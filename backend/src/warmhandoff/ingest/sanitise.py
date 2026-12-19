@@ -33,6 +33,25 @@ class SanitiseError(ValueError):
     """The page could not be made safe to store."""
 
 
+# Defence in depth (F-08): structural stripping removes names and contacts DUSIB shows today; these residue
+# checks fail the run closed if a layout change ever lets an email address or a reporter name through.
+# Asset names such as sprites@2x.png are not addresses.
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?!(?:png|jpe?g|gif|svg|webp|css|js)\b)[A-Za-z]{2,}")
+_REPORTER_RESIDUE = re.compile(r"reported\s+by\b", re.I)
+
+
+def find_contact_residue(text: str) -> list[str]:
+    """Kinds of personal detail still present after sanitising (never the values themselves)."""
+    kinds = []
+    if find_phone_numbers(text):
+        kinds.append("phone number")
+    if EMAIL.search(text):
+        kinds.append("email address")
+    if _REPORTER_RESIDUE.search(text):
+        kinds.append("reporter name")
+    return kinds
+
+
 def _replace_popup(match: re.Match[str]) -> str:
     serial = match.group(1)
     nsid = _NSID.search(match.group(0))
@@ -52,6 +71,9 @@ def sanitise(html: str) -> str:
     leaks = find_phone_numbers(out)
     if leaks:
         raise SanitiseError(f"{len(leaks)} phone-number-like strings remain after sanitising")
+    residue = find_contact_residue(out)
+    if residue:
+        raise SanitiseError("contact residue after sanitising: " + ", ".join(residue))
     return out
 
 

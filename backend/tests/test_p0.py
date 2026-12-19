@@ -230,13 +230,17 @@ def test_fallback_starts_a_clean_attempt(store):
 def test_fallback_on_stale_options_is_refused(store):
     r = store.create("ws_a", INTAKE, OPTS, 0, now=T, receipt={"latest_night": "2026-12-16"}, decision_created_at=int(T))
     store.decline("ws_a", r["id"], "full", now=T + 1)
+    # The store enforces whatever freshness verdict the API computes (stale_reason, tested in
+    # test_fallback_freshness.py against real snapshot shapes) and the 60-minute limit on its own.
+    seen = []
     with pytest.raises(Conflict) as e:
-        store.fallback("ws_a", r["id"], now=T + 2, current_night="2026-12-17")
-    assert e.value.code == "options_stale"
+        store.fallback("ws_a", r["id"], now=T + 2, still_valid=lambda item, opt: seen.append(opt["code"]) or "new_night")
+    assert e.value.code == "options_stale" and e.value.detail == {"reason": "new_night"} and seen == ["098"]
     with pytest.raises(Conflict) as e:
-        store.fallback("ws_a", r["id"], now=T + FALLBACK_SECONDS + 1, current_night="2026-12-16")
-    assert e.value.code == "options_stale"
-    assert store.fallback("ws_a", r["id"], now=T + 3, current_night="2026-12-16")["state"] == "REQUESTED"
+        store.fallback("ws_a", r["id"], now=T + FALLBACK_SECONDS + 1, still_valid=lambda item, opt: None)
+    assert e.value.code == "options_stale" and e.value.detail == {"reason": "too_old"}
+    assert store.get("ws_a", r["id"], T + 3)["state"] == "DECLINED"  # a refused fallback changes nothing
+    assert store.fallback("ws_a", r["id"], now=T + 3, still_valid=lambda item, opt: None)["state"] == "REQUESTED"
 
 
 def test_decline_reasons_are_an_enum(store):
@@ -452,3 +456,16 @@ def test_sweep_reaches_overdue_hold_after_historical_page(store, legacy):
         }))
     assert store.sweep("ws_a", "018", now=T + 301) == 1
     assert store.pool("ws_a", "018")["held"] == 0
+
+
+def test_an_action_prepared_before_expiry_cannot_commit_after_it(store):
+    """Race: a confirm reads the referral while it is open, the scheduler expires it, then the confirm's write
+    lands. The version condition must refuse it (the expires_at condition repeats the caller's own clock, so it
+    cannot catch real elapsed time; mutation review, Phase 4)."""
+    r = store.create("ws_a", INTAKE, OPTS, 0, now=T)
+    sp(store, "018", 4, T)
+    read = store._get_raw("ws_a", r["id"])  # the action's read, before the deadline
+    store.expire_due("ws_a", r["id"], now=T + REPLY_SECONDS)  # scheduler fires at the deadline
+    with pytest.raises(Conflict):
+        store._tx([store._transition(read, "CANCELLED", T + REPLY_SECONDS - 1, open_required=True)])
+    assert store.get("ws_a", r["id"], now=T + REPLY_SECONDS)["state"] == "EXPIRED"

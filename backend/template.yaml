@@ -10,9 +10,9 @@ Description: WarmHandoff - evidence-aware night-shelter referrals for Delhi (Win
 #   only its name appears here.
 
 Parameters:
-  AllowedOrigins:
+  AllowedOrigins:  # production browser origin only; local dev uses the Vite proxy (frontend/vite.config.ts)
     Type: CommaDelimitedList
-    Default: "http://localhost:5173"
+    Default: "https://warmhandoff.vercel.app"
   SessionKeyParam:
     Type: String
     Default: /warmhandoff/session-key
@@ -40,6 +40,7 @@ Resources:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: true  # free; F-19. Teardown: set false and update before deleting the stack
       AttributeDefinitions:
         - { AttributeName: pk, AttributeType: S }
         - { AttributeName: sk, AttributeType: S }
@@ -61,7 +62,12 @@ Resources:
           - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
       LifecycleConfiguration:
         Rules:
-          - { Id: expire-old-snapshots, Status: Enabled, ExpirationInDays: 30 }
+          # Only snapshots the ingest marked superseded expire; the one CURRENT points to is never
+          # tagged, so it survives any length of rejected or failed ingest (F-06).
+          - Id: expire-superseded-snapshots
+            Status: Enabled
+            TagFilters: [{ Key: state, Value: superseded }]
+            ExpirationInDays: 30
       OwnershipControls:
         Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
 
@@ -175,6 +181,10 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - S3CrudPolicy: { BucketName: !Ref Bucket }
+        - Statement:
+            - Effect: Allow
+              Action: s3:PutObjectTagging
+              Resource: !Sub "${Bucket.Arn}/*"
       Events:
         Every3Hours:
           Type: ScheduleV2

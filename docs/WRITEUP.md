@@ -1,4 +1,4 @@
-# WarmHandoff: writeup (draft)
+# WarmHandoff: writeup
 
 ## The problem
 
@@ -38,6 +38,13 @@ WarmHandoff is a decision layer on top of DUSIB's public occupancy report.
    - Caretakers have no API, so in the demo you play the caretaker.
    - Your replies run the real backend: transactional holds, timeouts and audit events.
    - Each one is marked as simulated.
+6. **Shelter intelligence.**
+   - Shows which shelters have stopped reporting and where demand has been rising over the past week.
+   - Shows where the nearest shelters don't document that they suit a given group.
+   - It describes the past and never predicts tonight's vacancies.
+7. **Allocation explorer (simulation).**
+   - For several groups and a few shelters with simulated places, it compares a greedy plan with the exact best plan (most groups placed, or most people placed).
+   - Nothing is written to referrals.
 
 ## Where AWS fits
 
@@ -54,19 +61,28 @@ WarmHandoff is a decision layer on top of DUSIB's public occupancy report.
 
 The frontend is React + Vite on Vercel.
 
-We kept Bedrock out of every decision. Ranking, suitability and trust labels are rules you can read and test. The app works fully without any AI.
+The running app uses no generative AI. Ranking, suitability and trust labels are rules you can read and test.
 
 ## What we measured
 
-- **Race test against the live stack:** 8 parallel holds for 3 places gave exactly 3 holds and 5 refusals.
-- **Tests:** 87 backend tests (parser, sanitiser, suitability, ranking, state machine, API privacy) and frontend unit tests, all run in CI with gitleaks secret scanning.
-- *(Historical replay results go here once `docs/EVALUATION.md` is run.)*
+- **Ranking replay** on archived DUSIB snapshots with fictional cases (`docs/RESULTS.md`, frozen v1 rules; `docs/EVALUATION_ADDENDUM_P0.md` for current rules):
+  - On development nights, the first shelter WarmHandoff suggests had spare beds that night in 91.1% of cases. For "nearest suitable shelter" the figure was 57.5%, and 41.7% of those had no report at all.
+  - The cost is distance: a median of 2.6 km further than the nearest suitable shelter.
+  - On held-out test nights, under current rules, the first suggestion had spare beds in 89.2% of cases and was full in 0.3%.
+  - These are replays of what the report said, not verified admissions.
+- **Allocation explorer:**
+  - The exact solver matched a brute-force oracle in 755/755 frozen scenarios and in 3,600/3,600 generated scenarios per objective.
+  - Its answer never changed across 14,400 reorderings of the input.
+  - The greedy plan depended on input order in 661 generated scenarios, which is why the explorer shows both plans.
+- **Concurrency on real DynamoDB:** 8 parallel holds for 3 places gave exactly 3 holds and 5 refusals.
+- **Tests:** 504 backend tests (parser, sanitiser, publication rules, suitability, ranking, allocation, state machine, rate limits, API privacy) and frontend unit tests, run in CI with gitleaks secret scanning.
+- **Red-team audit:** an independent audit found 20 issues, each fixed or documented in `docs/FINAL_REMEDIATION_REPORT.md`.
 
 ## Limits we're honest about
 
 - **Counts describe last night, not tonight.** The app says so on every screen.
 - **Caretaker confirmation is simulated.** A real deployment needs DUSIB to authorise caretakers.
-- **Some locations are approximate.** 150 shelter locations are geocoded from addresses and labelled "approximate"; 49 shelters have no location at all.
+- **Some locations are approximate.** 150 shelter locations are geocoded from addresses and labelled "approximate"; about 50 shelters have no usable location, and the app lists them without a distance.
 - **No case data.** Demo cases are fictional, and no names or phone numbers are stored.
 
 ## Use of AI tools

@@ -63,7 +63,7 @@ export default function CaretakerPage() {
           </Empty>
         </div>
       )}
-      {active.map((r) => <RequestCard key={r.id + ":" + r.attempt} r={r} capacity={city?.shelters.find(s=>s.code===r.current.code)?.capacity} pool={pools[r.current.code] ?? null} onChange={load} />)}
+      {active.map((r) => <RequestCard key={r.id + ":" + r.attempt} r={r} capacity={city?.shelters.find(s=>s.code===r.current.code)?.capacity ?? undefined} pool={pools[r.current.code] ?? null} onChange={load} />)}
       {!!closed.length && <section className="card pad"><h2 className="sec">Completed requests</h2>{closed.map(r => <Link className="shelter-row" key={r.id} to={`/referrals/${r.id}`}><span><strong>{shortName(r.current.name)}</strong><small className="muted">{r.places} {r.places === 1 ? "person" : "people"} · simulated</small>{pools[r.current.code] && <small className="muted" style={{display:"block"}}>{pools[r.current.code].free} empty · {pools[r.current.code].held} held · {pools[r.current.code].available} unreserved</small>}</span><span className={`pill ${r.state}`}>{r.state === "ARRIVED" ? "Arrived" : r.state === "EXPIRED" ? "Expired" : r.state === "CANCELLED" ? "Cancelled" : "Declined"}</span></Link>)}</section>}
       <div className="row">
         {cursor && <button className="btn btn-quiet" onClick={() => setCursor(undefined)}>First page</button>}

@@ -11,7 +11,7 @@ export interface Dot {
   id: string;
   lat: number;
   lng: number;
-  kind: "a" | "b" | "c" | "x";
+  kind: "a" | "b" | "c" | "x" | "u";
   label: string;
 }
 export interface Numbered {
@@ -35,7 +35,7 @@ interface Props {
   zoom?: number;
 }
 
-const COLORS = { a: "#1d7a52", b: "#9a600e", c: "#5e625d", x: "#b42318" };
+const COLORS = { a: "#1d7a52", b: "#9a600e", c: "#5e625d", x: "#b42318", u: "#6d4984" };
 
 export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumbered, label, fit = true, zoom = 10.3 }: Props) {
   const el = useRef<HTMLDivElement>(null);
@@ -64,6 +64,10 @@ export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumb
       return;
     }
     map.current = m;
+    // The Amazon Location style asks for a globe. A city map gains nothing from it, and on some GPUs the globe
+    // path (constant pixel readbacks) left parts of the canvas unpainted after scrolling, showing the bare
+    // container. Pin the flat projection every time a style loads.
+    m.on("style.load", () => m.setProjection({ type: "mercator" }));
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     // Fail visibly, never as a blank grey box: a style error, repeated tile errors before any tile
     // loads (e.g. 403 when a privacy setting strips the Referer the map key requires), or no tile in 15 s.
@@ -92,6 +96,7 @@ export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumb
           over: ["+", ["case", ["==", ["get", "kind"], "x"], 1, 0]],
           earlier: ["+", ["case", ["==", ["get", "kind"], "b"], 1, 0]],
           missing: ["+", ["case", ["==", ["get", "kind"], "c"], 1, 0]],
+          uncertain: ["+", ["case", ["==", ["get", "kind"], "u"], 1, 0]],
         },
       });
       const clusterMarkers = new Map<number, maplibregl.Marker>();
@@ -102,9 +107,9 @@ export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumb
           const id = Number(f.properties.cluster_id);
           visible.add(id);
           if (clusterMarkers.has(id)) continue;
-          const counts = [f.properties.reported, f.properties.over, f.properties.earlier, f.properties.missing].map(Number);
+          const counts = [f.properties.reported, f.properties.over, f.properties.earlier, f.properties.missing, f.properties.uncertain].map(Number);
           const total = Number(f.properties.point_count);
-          const colors = [COLORS.a, COLORS.x, COLORS.b, COLORS.c];
+          const colors = [COLORS.a, COLORS.x, COLORS.b, COLORS.c, COLORS.u];
           let offset = 0;
           const stops = counts.map((n, i) => {
             const start = offset;
@@ -114,7 +119,7 @@ export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumb
           const el = document.createElement("button");
           el.className = "map-cluster";
           el.style.background = `conic-gradient(${stops.join(",")})`;
-          el.setAttribute("aria-label", `${total} shelters: ${counts[0]} within capacity, ${counts[1]} over, ${counts[2]} earlier, ${counts[3]} missing. Explore cluster.`);
+          el.setAttribute("aria-label", `${total} shelters: ${counts[0]} within capacity, ${counts[1]} over, ${counts[2]} earlier, ${counts[3]} missing, ${counts[4]} counts need context. Explore cluster.`);
           el.title = el.getAttribute("aria-label")!;
           const count = document.createElement("span");
           count.textContent = String(total);
@@ -163,7 +168,7 @@ export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumb
         filter: ["!", ["has", "point_count"]],
         paint: {
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 4, 13, 8],
-          "circle-color": ["match", ["get", "kind"], "a", COLORS.a, "b", "#ffffff", "c", "#ffffff", "x", COLORS.x, "#999"],
+          "circle-color": ["match", ["get", "kind"], "a", COLORS.a, "b", "#ffffff", "c", "#ffffff", "x", COLORS.x, "u", COLORS.u, "#999"],
           "circle-stroke-color": ["match", ["get", "kind"], "a", "#ffffff", "b", COLORS.b, "c", COLORS.c, "x", "#ffffff", "#999"],
           "circle-stroke-width": ["match", ["get", "kind"], "b", 2.5, "c", 2, 1.5],
         },

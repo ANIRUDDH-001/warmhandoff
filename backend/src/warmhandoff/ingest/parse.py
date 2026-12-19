@@ -154,14 +154,14 @@ def _count(text: str) -> int | None:
     if t == "" or t.upper() == "NA":
         return None
     if not _INT.match(t):
-        raise ParseError(f"unexpected count cell {t!r}")
+        raise ParseError(f"unexpected count cell ({len(t)} characters)")  # never echo page text (D-76)
     return int(t)
 
 
 def _first_int(text: str) -> int:
     m = re.match(r"\d+", text.strip())
     if not m:
-        raise ParseError(f"expected a number, got {text!r}")
+        raise ParseError(f"expected a number ({len(text.strip())} characters)")
     return int(m.group(0))
 
 
