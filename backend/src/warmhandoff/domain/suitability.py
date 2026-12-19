@@ -136,12 +136,23 @@ _SUBJECT = {
 
 
 def _category_check(cat: Category, lab: Labels, group: list[Person]) -> Check:
+    check = _label_check(cat, lab, group)
+    if lab.mixed_floors and check.verdict is Verdict.NO:
+        # A gender label on a mixed-floor shelter may describe one floor only (F-15): never exclude on it.
+        return Check(check.subject, Verdict.UNKNOWN, "Different floors serve different groups. Ask when you call.")
+    return check
+
+
+def _label_check(cat: Category, lab: Labels, group: list[Person]) -> Check:
     has_child = any(p.category in CHILDREN for p in group)
     has_adult = any(p.category in ADULTS for p in group)
     subject = _SUBJECT[cat]
     ask = f"{subject}: not stated. Ask when you call."
     if lab.mixed_floors and not (lab.women or lab.men or lab.family):
         return Check(subject, Verdict.UNKNOWN, "Different floors serve different groups. Ask when you call.")
+    if lab.women and lab.men:
+        # Conflicting labels (F-15): the name does not say who is served where, so it excludes no one.
+        return Check(subject, Verdict.UNKNOWN, "The label names both women and men. Ask when you call.")
     if lab.women:
         if cat is Category.WOMAN:
             return Check(subject, Verdict.YES, "Women: yes, by DUSIB label")

@@ -344,3 +344,21 @@ def test_delhi_bounds_include_the_edges():
     edge = shelter("1", "Edge", 50, [10, 12], lat=28.95, lng=77.40)
     d = decide([edge], [Person(Category.MAN)], (28.90, 77.35), T0)
     assert [o.shelter.code for o in d.options] == ["1"]
+
+
+@pytest.mark.parametrize("name", [
+    "Community Hall (Men) (Women)",            # both genders in labels
+    "Night Shelter for Men and Women",
+    "Sarai Kale Khan (GF)-Men, (FF)-Family",   # gender label on one floor of a mixed-floor shelter
+    "Rajghat (GF)-Women, (FF & SF)-Others",
+])
+def test_conflicting_or_floor_scoped_gender_labels_exclude_no_one(name):
+    """F-15: when a name does not make clear who is served where, the answer is unknown, never an exclusion."""
+    for cat in (Category.WOMAN, Category.MAN, Category.GIRL):
+        s = assess(name, [Person(cat)])
+        assert s.verdict is Verdict.UNKNOWN, (name, cat, s)
+
+
+def test_single_gender_labels_still_exclude():
+    assert assess("Yamuna Pushta (Women)", [Person(Category.MAN)]).verdict is Verdict.NO
+    assert assess("Nizamuddin (Men)", [Person(Category.WOMAN)]).verdict is Verdict.NO
