@@ -184,3 +184,57 @@ def test_ingest_logger_emits_info_without_the_api_module():
     """The ingest Lambda never imports api.py, which sets the root logger to INFO; this test module imports it
     (through test_api), so check the pipeline logger's own level rather than the effective one."""
     assert pipeline.log.level == logging.INFO
+
+
+def tags(key):
+    r = boto3.client("s3").get_object_tagging(Bucket="wh-test-bucket", Key=key)
+    return {t["Key"]: t["Value"] for t in r["TagSet"]}
+
+
+def test_only_superseded_snapshots_are_tagged_for_expiry(env, withdraw):  # noqa: F811
+    """F-06: the lifecycle rule expires only objects tagged superseded, so the served snapshot never ages out."""
+    first = publish()["snapshot_id"]
+    assert tags(f"snapshots/{first}.json") == {}
+    withdraw["on"] = True
+    second = publish(now=datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc).timestamp())["snapshot_id"]
+    assert second != first
+    for key in (f"snapshots/{first}.json", f"sanitised/{first}.html.gz"):
+        assert tags(key) == {"state": "superseded"}
+    for key in (f"snapshots/{second}.json", f"sanitised/{second}.html.gz"):
+        assert tags(key) == {}
+    # Rejected, unchanged and failed runs never tag the snapshot still being served.
+    publish(now=datetime(2026, 12, 17, 18, 0, tzinfo=timezone.utc).timestamp(), html="<html>down</html>")
+    assert tags(f"snapshots/{second}.json") == {}
+
+
+def test_a_tagging_failure_never_fails_the_publish(env, withdraw, caplog):  # noqa: F811
+    first = publish()["snapshot_id"]
+    withdraw["on"] = True
+    s3 = boto3.client("s3")
+
+    class Denied:
+        def __getattr__(self, name):
+            return getattr(s3, name)
+
+        def put_object_tagging(self, **kw):
+            raise RuntimeError("AccessDenied")
+
+    pub = pipeline.Publisher(Denied(), boto3.client("dynamodb"), "wh-test-bucket", "t")
+    from test_api import FIXTURE
+
+    caplog.set_level(logging.WARNING, logger="warmhandoff.ingest.pipeline")
+    r = pipeline.run(pub, fetcher=lambda: FIXTURE.read_text(encoding="utf-8"),
+                     now=datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc).timestamp())
+    assert r["status"] == "published" and r["snapshot_id"] != first
+    assert tags(f"snapshots/{first}.json") == {}  # kept (never deleted), not expired
+    assert any("retire_failed" in m.getMessage() for m in caplog.records)
+
+
+def test_lifecycle_expires_only_tagged_objects():
+    import re
+    from pathlib import Path
+
+    text = (Path(__file__).parents[1] / "template.yaml").read_text(encoding="utf-8")
+    rules = text[text.index("LifecycleConfiguration:"):text.index("OwnershipControls:")]
+    assert "TagFilters: [{ Key: state, Value: superseded }]" in rules
+    assert len(re.findall(r"ExpirationInDays", rules)) == 1  # no unscoped expiry rule remains

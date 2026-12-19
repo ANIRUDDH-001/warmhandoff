@@ -217,6 +217,19 @@ class Publisher:
             self.ddb.put_item(TableName=self.table, Item=item, ConditionExpression="attribute_not_exists(pk)")
         return sid
 
+    def retire(self, sid: str) -> bool:
+        """Mark a snapshot that is no longer served as superseded (F-06). The bucket lifecycle expires only
+        objects carrying this tag, so the snapshot CURRENT points to is never aged out, however long ingest
+        is rejected or down. Best effort: a failure leaves the object kept, never deleted."""
+        tags = {"TagSet": [{"Key": "state", "Value": "superseded"}]}
+        try:
+            for key in (f"snapshots/{sid}.json", f"sanitised/{sid}.html.gz"):
+                self.s3.put_object_tagging(Bucket=self.bucket, Key=key, Tagging=tags)
+            return True
+        except Exception as e:  # noqa: BLE001 - retention is housekeeping; it must never fail a publish
+            log.warning(json.dumps({"event": "retire_failed", "snapshot": sid, "error": type(e).__name__}))
+            return False
+
 
 def decision_log(action: str, reason: str, now: float, **fields) -> dict:
     """One structured line per ingest run (D-76). Counts, identifiers and times only: never page text,
@@ -280,7 +293,12 @@ def run(publisher: Publisher, fetcher=fetch, now: float | None = None, force: bo
         except publisher.ddb.exceptions.ConditionalCheckFailedException:
             decision_log("lost_race", "another run published first", now, **facts)
             publisher.record_attempt(True, "lost race: another run published first", now)
-            return {"status": "lost_race", "snapshot_id": (publisher.current() or {}).get("snapshot_id")}
+            winner = (publisher.current() or {}).get("snapshot_id")
+            if winner != sid:  # an identical winner shares our object keys and must stay untagged
+                publisher.retire(sid)
+            return {"status": "lost_race", "snapshot_id": winner}
+        if current_id and current_id != sid:
+            publisher.retire(current_id)
         decision_log("publish", reason, now, **facts)
         publisher.record_attempt(True, f"published {sid} ({reason})", now)
         return {"status": "published", "snapshot_id": sid, "warnings": len(result.warnings), "reason": reason}

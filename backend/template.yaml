@@ -61,7 +61,12 @@ Resources:
           - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
       LifecycleConfiguration:
         Rules:
-          - { Id: expire-old-snapshots, Status: Enabled, ExpirationInDays: 30 }
+          # Only snapshots the ingest marked superseded expire; the one CURRENT points to is never
+          # tagged, so it survives any length of rejected or failed ingest (F-06).
+          - Id: expire-superseded-snapshots
+            Status: Enabled
+            TagFilters: [{ Key: state, Value: superseded }]
+            ExpirationInDays: 30
       OwnershipControls:
         Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
 
@@ -175,6 +180,10 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - S3CrudPolicy: { BucketName: !Ref Bucket }
+        - Statement:
+            - Effect: Allow
+              Action: s3:PutObjectTagging
+              Resource: !Sub "${Bucket.Arn}/*"
       Events:
         Every3Hours:
           Type: ScheduleV2
