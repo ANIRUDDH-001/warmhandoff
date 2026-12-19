@@ -118,3 +118,29 @@ Live checks after the deploy:
 - Live release check (`scripts/e2e`, read-only), 7 widths from 320 to 1440 px: 35 of 35 page loads passed, with no overflow, console errors or CSP violations, and axe was clean at 390 and 1280 px. Median ready time was 1.5 s. The slowest load was 20 s, for /about at 1280 px, which was a Lambda cold start.
 - Local gate at release: ruff clean, 504 pytest passed, 9 vitest passed, and the frontend build succeeded.
 
+
+## 9. Submission closure (19 Dec, evening)
+
+**Checked again by us in this pass** (head `9feda82`, then this commit):
+
+| Check | Result |
+|---|---|
+| Branch and tree | `main`, clean, level with `origin/main` |
+| History | 98 commits (79 ANIRUDDH-001, 19 prachi7104); tags `pre-p0`, `p0-baseline`, `phase2-baseline`, `v1.0.0` unchanged; no history rewritten |
+| ruff / pytest / vitest | clean / 504 passed / 9 passed |
+| Frontend production build | succeeded |
+| gitleaks, all reachable history | no leaks |
+| GitHub Actions `ci` on `9feda82` | success |
+| Vercel status on `9feda82` | "Deployment has completed" |
+| Signed out: repository, README, both contributor profiles | 200 |
+| Live app and `GET /health` | 200; `{"ok": true}` |
+| YouTube https://youtu.be/iXyM6gEZPRQ, signed out | playable, unlisted, 175 s, English captions; description links to the app and repository |
+| Credit links in the video description (DUSIB, both Commons photos, CC BY 3.0 and 4.0) | all 200 |
+| Placeholders in public docs (`to add`, `TODO`, `TBD`) | none |
+
+**Reported earlier, not re-run in this pass:** the live race tests (8-for-3 on 17 Dec; 5-for-2 on 18 Dec and at release), the 755-scenario allocation oracle, the browser runs at seven widths, the benchmarks, and the Cost Explorer reading. Sections 1–8 above give those results.
+
+**Third-party material, decided for submission:**
+- DUSIB fixture, snapshots and DUSIB coordinates: the site states "all rights reserved" and gives no open licence. We keep them, outside MIT, because the tests and evaluations need them, with attribution and a removal-on-request route (`DATA_NOTICE.md`). This is not confirmed permission.
+- Amazon Location geocodes: AWS Service Terms §82 allow storage with `IntendedUse="Storage"` and forbid putting Location Data under open terms. The notice excludes them from MIT. Whether public hosting counts as permitted storage is not settled by the terms; the 150 entries can be removed without affecting tests if AWS or the team decides so.
+- Video assets: NASA photo (public domain), Giuseppini photo (CC BY 3.0), "Lightless Dawn" (CC BY 4.0) and map imagery (© AWS, © HERE), all credited in the video description. Narration: Sarvam AI stock voice, disclosed; whether the credits used were paid is for the team to confirm.

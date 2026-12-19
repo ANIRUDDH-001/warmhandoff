@@ -22,19 +22,20 @@ Deadline: **Sun 20 Dec 2026, 23:59 IST** (the form closes and there are no exten
   - Commit author emails are public with the history. Both teammates accepted this.
   - Writeup corrected: validated Phase 3A statistics, frozen v1 vs corrected suitability evaluation, replay vs admissions, and the tool disclosure (Claude Code and Codex). README gained prerequisites and `backend/samconfig.example.toml`.
 
+## Final closure (19 Dec, checked again by us today)
+
+- [x] **Demo video** uploaded: https://youtu.be/iXyM6gEZPRQ (2:55, unlisted, which the rules allow). Signed-out check: playable, English captions uploaded, the description links to the app and the repository, and every credit link returns 200.
+- [x] Video link in the README (thumbnail links to the video) and in `docs/WRITEUP.md`.
+- [x] Writeup disclosure: Claude Code and Codex for development; Sarvam AI Bulbul v4 for the video narration only.
+- [x] Official rules re-read on 19 Dec (wemakedevs.org/aws/winter and /rules): video up to 3 min on YouTube, public repo with matching history, short writeup with AI coding tools listed, AWS shown in the video, credits and licences for third-party material.
+- [x] Third-party material: `DATA_NOTICE.md` keeps DUSIB data and the Amazon Location geocodes outside MIT, with attribution and a removal route. Kept unchanged so the tests and evaluations stay reproducible (see FINAL_VERIFICATION §9).
+
 ## For the team (needs your approval or action)
 
+- [ ] **Sarvam credits:** confirm the narration was generated on paid credits, or that the product terms allow this use (Sarvam's terms §10.2: free or trial output may be limited to non-commercial use).
+
 - [ ] **Map check on the desktop where the plain green background was seen.** Scroll the map on https://warmhandoff.vercel.app and confirm the problem is gone (D-79).
-- [ ] **Demo video under 3 minutes**, uploaded to YouTube. It must show:
-  - the live data, with report age and coverage
-  - a referral with recommend, confirm first or abstain
-  - the simulated caretaker hold, labelled as simulated
-  - the timeout and fallback
-  - the audit trail
-  - Shelter intelligence and the allocation explorer
-  - where AWS is used.
-- [ ] Add the video link to `docs/WRITEUP.md` and the README.
-- [ ] Submit the form: repository link, video link, writeup.
+- [ ] Submit the form: repository link, video link, writeup. **Only the team submits it.**
 - [ ] Optional, costs money, so it needs approval (F-19): DynamoDB point-in-time recovery and API Gateway access logs.
 
 ## After judging: teardown

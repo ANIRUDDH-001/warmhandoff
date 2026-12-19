@@ -79,7 +79,7 @@ The running app uses no generative AI. Ranking, suitability and trust labels are
   - The exact solver matched a brute-force oracle in 755/755 frozen scenarios and in 3,600/3,600 generated scenarios per objective.
   - Its answer never changed across 14,400 reorderings of the input.
   - The greedy plan depended on input order in 661 generated scenarios, which is why the explorer shows both plans.
-- **Concurrency on real DynamoDB:** 8 parallel holds for 3 places gave exactly 3 holds and 5 refusals.
+- **Concurrency on real DynamoDB:** 8 parallel holds for 3 places gave exactly 3 holds and 5 refusals (17 Dec). A 5-for-2 race gave exactly 2 holds (18 Dec, repeated at release on 19 Dec). These are records of those runs; they were not repeated for the video.
 - **Tests:** 504 backend tests (parser, sanitiser, publication rules, suitability, ranking, allocation, state machine, rate limits, API privacy) and frontend unit tests, run in CI with gitleaks secret scanning.
 - **Red-team audit:** an independent audit found 20 issues, each fixed or documented in `docs/FINAL_REMEDIATION_REPORT.md`.
 
