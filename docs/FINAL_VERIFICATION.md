@@ -108,5 +108,13 @@ Live checks after the deploy:
 ## 7. Limits of this verification
 
 - The map bug the team reported on their desktop could not be reproduced in the emulated browser. The fix is deployed, and it needs a check on the same desktop.
-- Ingest under the new code has not yet run on its own schedule; the next run is due within 3 hours of 06:39 UTC. We did not force an early DUSIB fetch, out of courtesy to DUSIB's server. Its decision log line will confirm the new path.
+- First scheduled ingest on the new code: 19 Dec 09:39 UTC (no manual DUSIB fetch). CloudWatch decision line: `action: publish`, candidate `20261219T1509-8eb05b-a1a09341`, previous `20261219T1209-3167b3-8442e130`, 1,827 cells, 1,768 overlapping, 0 regressed, 0 withdrawn, 0 warnings, reason "newer or corrected report"; run took 6.1 s, using 107 MB. Both S3 objects of the previous snapshot (`snapshots/…json`, `sanitised/…html.gz`) now carry the tag `state=superseded`, so the 30-day lifecycle rule applies; the new snapshot is untagged. `GET /city` returns `snapshot_id` `20261219T1509-8eb05b-a1a09341`.
 - The race test uses fictional workspaces against the real DynamoDB table. It does not touch real shelter records, and no destructive load test was run.
+
+## 8. Public release (19 Dec)
+
+- Repository made public: https://github.com/ANIRUDDH-001/warmhandoff. Signed-out checks returned 200 for the repo page, the README, WRITEUP, ARCHITECTURE, LICENSE, DATA_NOTICE, the source files and `tree/v1.0.0`; untracked internal files return 404. GitHub detects the MIT licence.
+- `gitleaks git --log-opts=--all` over the full reachable history: no leaks. The account ID and the support case number are redacted from the current tree but remain in older commits; we chose not to rewrite history.
+- Live release check (`scripts/e2e`, read-only), 7 widths from 320 to 1440 px: 35 of 35 page loads passed, with no overflow, console errors or CSP violations, and axe was clean at 390 and 1280 px. Median ready time was 1.5 s. The slowest load was 20 s, for /about at 1280 px, which was a Lambda cold start.
+- Local gate at release: ruff clean, 504 pytest passed, 9 vitest passed, and the frontend build succeeded.
+

@@ -14,6 +14,13 @@ Deadline: **Sun 20 Dec 2026, 23:59 IST** (the form closes and there are no exten
 - [x] Simulations are labelled in the app: caretaker replies, the shelter demo and the allocation explorer.
 - [x] Writeup drafted: problem, what we built, where AWS fits, measured results, limits and AI-tool disclosure (`docs/WRITEUP.md`).
 - [x] Cost: $0 net so far, with a $50 budget alert. No paid feature has been enabled.
+- [x] **Public release prepared and published (19 Dec).** Public at https://github.com/ANIRUDDH-001/warmhandoff; checked signed out (repository, README, source, docs, tags).
+  - Internal working documents removed from the tree and archived privately (F-20). The engineering handover became `docs/ARCHITECTURE.md`.
+  - AWS account ID and support case number redacted from the docs. Earlier commits still contain them; history was not rewritten.
+  - Full-history gitleaks scan: no leaks. No credentials, `.env` files, raw HTML or personal data about referred people in any commit.
+  - Licence: MIT for code and the team's documentation (`LICENSE`). `DATA_NOTICE.md` excludes and credits the DUSIB data, archived snapshots, stored coordinates and map imagery. The team chose to publish with that notice, because neither DUSIB nor the Amazon Location terms explicitly grant open redistribution.
+  - Commit author emails are public with the history. Both teammates accepted this.
+  - Writeup corrected: validated Phase 3A statistics, frozen v1 vs corrected suitability evaluation, replay vs admissions, and the tool disclosure (Claude Code and Codex). README gained prerequisites and `backend/samconfig.example.toml`.
 
 ## For the team (needs your approval or action)
 
@@ -27,8 +34,6 @@ Deadline: **Sun 20 Dec 2026, 23:59 IST** (the form closes and there are no exten
   - Shelter intelligence and the allocation explorer
   - where AWS is used.
 - [ ] Add the video link to `docs/WRITEUP.md` and the README.
-- [ ] **Decide which internal documents stay before the repository is made public (F-20):** `CLAUDE.md`, `.claude/launch.json`, `docs/CODEX_HANDOVER.md` and `docs/superpowers/`. They contain no secrets, but judges will read them.
-- [ ] Make the repository public, only when the team decides to.
 - [ ] Submit the form: repository link, video link, writeup.
 - [ ] Optional, costs money, so it needs approval (F-19): DynamoDB point-in-time recovery and API Gateway access logs.
 
