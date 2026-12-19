@@ -96,6 +96,8 @@ REQUESTED ──hold──> HELD ──arrived──> ARRIVED
 - `POST /sessions/caretaker` returns a *caretaker* token for the same workspace; this powers the simulated shelter view.
 - Every item is keyed by workspace, so two judges testing at the same time never see each other's referrals.
 - "Demo workspace" in the header starts a fresh workspace.
+- Tokens are stateless and last 12 hours. There is no per-token revocation; rotating the SSM key revokes every token at once (red-team F-13). A leaked token reaches only its own anonymous, fictional workspace.
+- Rate limits (D-77): per source (the gateway-provided source IP, stored only as an HMAC per time window), then per workspace, then globally, so one client cannot lock out everyone else.
 
 ## 6. Frontend
 
