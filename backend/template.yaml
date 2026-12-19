@@ -10,9 +10,9 @@ Description: WarmHandoff - evidence-aware night-shelter referrals for Delhi (Win
 #   only its name appears here.
 
 Parameters:
-  AllowedOrigins:
+  AllowedOrigins:  # production browser origin only; local dev uses the Vite proxy (frontend/vite.config.ts)
     Type: CommaDelimitedList
-    Default: "http://localhost:5173"
+    Default: "https://warmhandoff.vercel.app"
   SessionKeyParam:
     Type: String
     Default: /warmhandoff/session-key
