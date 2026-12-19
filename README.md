@@ -2,6 +2,10 @@
 
 **Where to take someone tonight, and how much to trust that answer.**
 
+[![WarmHandoff demo video (2 min 55 s)](https://img.youtube.com/vi/iXyM6gEZPRQ/maxresdefault.jpg)](https://youtu.be/iXyM6gEZPRQ)
+
+**Demo video (2:55):** https://youtu.be/iXyM6gEZPRQ
+
 WarmHandoff helps a rescue volunteer in Delhi choose a night shelter for the people in front of them. It reads the public occupancy report of the Delhi Urban Shelter Improvement Board (DUSIB), ranks the shelters that suit the group, shows how old each shelter's last report is, and runs the handoff (request, hold, timeout, fallback, arrival) with a full audit trail.
 
 - Live app: https://warmhandoff.vercel.app

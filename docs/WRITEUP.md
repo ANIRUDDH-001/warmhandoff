@@ -93,10 +93,10 @@ The running app uses no generative AI. Ranking, suitability and trust labels are
 
 ## Use of AI tools
 
-We used AI coding tools, **Claude Code and Codex**, to help write code, tests and documentation. The team made the product, design and data decisions recorded in `docs/DECISIONS.md`, and reviewed the result. The running application uses no generative AI.
+We used AI coding tools, **Claude Code and Codex**, to help write code, tests and documentation. The team made the product, design and data decisions recorded in `docs/DECISIONS.md`, and reviewed the result. The running application uses no generative AI. For the demo video only, the narration is an AI-generated voice (**Sarvam AI** Bulbul v4) reading the team's own script, and the video was edited with Claude Code's help.
 
 ## Links
 
 - App: https://warmhandoff.vercel.app
 - Repo: https://github.com/ANIRUDDH-001/warmhandoff
-- Demo video: *(to add)*
+- Demo video: https://youtu.be/iXyM6gEZPRQ
