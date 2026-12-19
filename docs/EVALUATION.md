@@ -25,7 +25,7 @@ Inject snapshots with missing nights, all-missing shelters, very old reports, an
 - **Reports are not admissions.** A report showing spare beds says beds were unused at the end of that night, not that the shelter would have accepted this group at 23:00.
 - **Dev/test split (17 Dec):** nights 11–13 with seed 2026 are dev; nights 14–16 with seed 2027 (new pickups and groups) are test. Thresholds of 0.5, 1 and 2 km for the group-aware hybrid were compared on dev only; the selected one was run once on test. The selection and adoption rules are written in `backend/eval/replay.py` (`select_threshold`, `adopt`) and repeated in `docs/RESULTS.md`.
 - Data: two fetches of the 17 Dec page, frozen in `backend/eval/data/` (7 nights). Small sample, reported as such.
-- Results: `docs/RESULTS.md`, regenerated with `uv run python eval/replay.py run` from `backend/`.
+- Results: `docs/RESULTS.md` is a **frozen record** of the 17 December run under the v1 suitability rules. Do not regenerate it in place (red-team F-09): `uv run python eval/replay.py run` (from `backend/`) now uses the current rules and rewrites it with the "current" figures (22 lines differ), which are the ones reported in `docs/EVALUATION_ADDENDUM_P0.md`. To reproduce the frozen numbers, check out the tag `pre-p0` and run the same command there (verified 19 Dec: byte-identical). To reproduce the addendum byte for byte, run `uv run python eval/addendum.py` on the current tree.
 
 ## 4b. Reference evaluation (replaces manual labelling, D-42)
 - Independent reference implementation of suitability, room and outcome rules from the spec (`backend/eval/reference.py`); no production suitability code imported.

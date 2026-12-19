@@ -19,6 +19,8 @@ Five fixed problems cover conflict, ties, exact capacity, oversized groups, all 
 
 The oracle enumerates every complete Cartesian-product assignment, recomputes capacity and score from scratch and compares the entire winning assignment in each mode. The experiment checks repeated exact solutions and validates capacity, admissible edges, and one whole assignment per group for both exact solutions and the displayed-order baseline. It enumerates every greedy input order (up to 120).
 
+**Claim scope (red-team F-16).** The oracle receives the already-built problem (`Problem`, `solve`, `greedy`), so "matches the exact optimum" covers the solver only. It does not cover `feasible_matrix`, which turns DUSIB labels, distances and confirmations into open or closed edges. That filter is covered separately, by the feasibility and API tests named above and by the Phase 4 independent oracle run recorded in `docs/FINAL_VERIFICATION.md`.
+
 | Observation | Result |
 |---|---:|
 | Scenarios and exact matches | 755 cases, 755/755 matches in each mode |
