@@ -18,7 +18,8 @@ Naming (D-56): "MVP" and "post-MVP phases 1–4" are historical. The next real *
 | Suitability F4 + wheelchair inference | ✅ | D-44, D-45; `domain/suitability.py`; addendum `EVALUATION_ADDENDUM_P0.md` |
 | Spec reconciliation (§5.2 de-addiction, §5.4 confirmation, 12 km reach) | ✅ | D-44, D-52, D-53 (spec amendments recorded in the decision log; the spec file keeps its original text) |
 | UI redesign (Phase 2) | ✅ | Hearth implementation and browser verification; see [Phase 2 verification](PHASE2_VERIFICATION.md) |
-| Submission (video, writeup, public repo, teardown) | ⏸ | Deferred by the team |
+| Phase 3A + 3B and the red-team remediation (Phase 4) | ✅ | Released 19 Dec, merge `580f85f`; [final verification](FINAL_VERIFICATION.md), [remediation report](FINAL_REMEDIATION_REPORT.md) |
+| Submission (video, writeup, public repo, teardown) | ☐ | Waiting for the team's publication and demo approval; see [submission checklist](SUBMISSION_CHECKLIST.md) |
 | Hindi text | ⏸ | Deferred; strings should move to one message table first |
 
 ## 2. Engineering items: status against the code (18 Dec, after P0)
@@ -84,9 +85,9 @@ External Amazon Location autocomplete is deferred (D-57). Curated landmark searc
 
 Phase 3A was approved on 18 December. The feature branch adds reporting gaps, historical pressure and documented access analysis to Hearth. See [local verification](PHASE3A_VERIFICATION.md) and [cross-device handover](PHASE3A_HANDOVER.md) for the deployment gate and remaining checks.
 
-1. Phase 3A operational intelligence over published historical data. Production deployment is pending on the original device.
+1. Phase 3A operational intelligence over published historical data. Deployed to production on 19 December.
 2. Phase 3B bounded multi-group allocation explorer, approved on 18 December. See the [API](ALLOCATION_API.md), [simulated evaluation](ALLOCATION_EVALUATION.md), [local verification](PHASE3B_VERIFICATION.md) and [cross-device handover](PHASE3B_HANDOVER.md).
-3. Phase 4 requires approval. Deploy and verify Phases 3A and 3B together on the original device, then finish reliability work, documentation and submission. Feature scope is frozen.
+3. Phase 4 (approved 19 December): red-team remediation, backend deploy, release merge and production verification are done (`docs/FINAL_VERIFICATION.md`). Left for the team: demo video, making the repository public, and submitting. Feature scope stays frozen.
 
 Preserve private repository visibility, the AWS Free plan, historical evaluation artifacts and baseline tags.
 

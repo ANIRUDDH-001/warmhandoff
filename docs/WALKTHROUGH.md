@@ -248,3 +248,24 @@ The API assembles one matrix with the existing suitability assessment and Havers
 The solver holds one remaining simulated capacity per shelter and examines the feasible assignments including an unallocated choice. It compares complete-group coverage, people coverage and total straight-line travel, then breaks remaining ties by stable identifiers. The sequential allocator reads the same matrix and capacities. The Lambda responds in memory. A shelter's historical evidence stays visible in the scenario editor and carries no simulated capacity into the operational referral flow.
 
 See the [allocation API contract](ALLOCATION_API.md), [independent evaluation](ALLOCATION_EVALUATION.md), [local checks](PHASE3B_VERIFICATION.md) and [handover](PHASE3B_HANDOVER.md).
+
+## 14. Phase 4: red-team remediation and release (19 Dec)
+
+An independent red-team audit found 20 issues. `docs/FINAL_REMEDIATION_REPORT.md` lists each one and what we did. The ones to be able to explain:
+
+- **Fallback freshness (F-01, D-75).** At midnight IST, DUSIB adds an empty column for the new night, and that column is not evidence. Freshness now means the newest night with a filed report. A fallback to the next option is allowed only if that option's facts still match the current snapshot.
+- **Publication integrity (F-03, D-76).** Removing even one filed cell used to reject a whole page. Now withdrawn or untimed cells count towards a more-than-5% partial-page limit. Within that limit the page publishes, and the withdrawn cell is shown as unknown, never zero. Ingest logs one publish, skip or reject line per run.
+- **Rate limits (F-04, D-77).** Limits now apply per source, then per workspace, then globally. The source is API Gateway's own `sourceIp`, never a forwarding header, and it is stored only as an HMAC per time window.
+- **Snapshot retention (F-06, D-78).** S3 deletes only snapshots tagged `state=superseded`, and ingest tags the previous snapshot only after a newer one is published.
+- **Defence in depth:**
+  - 400 instead of 500 for malformed bodies (F-05)
+  - no `localhost` in production CORS (F-07)
+  - ingest fails closed on email or "Reported by" residue (F-08)
+  - shelters outside Delhi's bounds are never ranked by distance (F-10)
+  - a Content-Security-Policy (F-11)
+  - conflicting gender labels give "ask when you call" (F-15).
+- **Map (D-79).** The map is pinned to the flat projection. The globe projection left unpainted areas, showing the green background, after scrolling.
+- **Release (D-80).**
+  - The backend went first, because the new frontend needs `/insights` and `/allocation/explore`.
+  - Then came a history-preserving merge into `main`. Vercel builds commits authored by the project owner, which is why it deployed this merge (F-02).
+  - Evidence and limits are in `docs/FINAL_VERIFICATION.md`.
