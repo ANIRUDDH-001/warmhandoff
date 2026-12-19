@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from .parse import Report
-from .sanitise import find_phone_numbers
+from .sanitise import find_contact_residue
 
 # A count filed more than this long after the page was generated is impossible.
 _CLOCK_SKEW = timedelta(minutes=10)
@@ -103,6 +103,7 @@ def validate_report(report: Report, sanitised_html: str | None = None) -> Valida
     if report.page_generated_at > report.fetched_at + _CLOCK_SKEW:
         err("page claims to be generated after we fetched it")
 
-    if sanitised_html is not None and find_phone_numbers(sanitised_html):
-        err("sanitised page still contains phone numbers")
+    if sanitised_html is not None:
+        for kind in find_contact_residue(sanitised_html):
+            err(f"sanitised page still contains a {kind}")
     return res
