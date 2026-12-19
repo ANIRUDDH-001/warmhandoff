@@ -44,6 +44,10 @@ export default function AboutPage() {
           Shelter positions come from DUSIB's detail pages; many had swapped or missing coordinates, which we corrected. Where DUSIB had none, we looked the address up
           with Amazon Location and mark the position as approximate. Shelters without any location can't be ranked by distance and are counted separately.
         </p>
+        <p className="small muted">
+          Occupancy data: <a className="link" href="https://www.delhishelterboard.in/occupancy-report/" target="_blank" rel="noreferrer">DUSIB public shelter report</a>.
+          Maps, geocodes and travel times: Amazon Location Service and its <a className="link" href="https://docs.aws.amazon.com/location/latest/developerguide/data-attribution.html" target="_blank" rel="noreferrer">data providers</a>.
+        </p>
       </section>
     </div>
   );
