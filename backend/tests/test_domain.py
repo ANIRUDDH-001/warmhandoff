@@ -320,3 +320,27 @@ def test_nearer_unverified_shelters_are_listed_separately():
     d = decide(roomy + [silent, old], [M], PICKUP, T0, suit_tolerance_m=1000)
     assert {o.shelter.code for o in d.options} == {f"6{i}" for i in range(5)}
     assert [a.shelter.code for a in d.unverified_nearby] == ["700", "701"]
+
+
+@pytest.mark.parametrize("lat,lng", [
+    (77.231, 28.651),            # swapped, the classic DUSIB detail-page error
+    (0.0, 0.0),                  # placeholder zeros
+    (28.651, 79.5),              # inside India, outside Delhi
+    (float("nan"), 77.231),
+    (28.651, float("inf")),
+    (None, 77.231),
+])
+def test_out_of_delhi_or_non_finite_coordinates_are_never_ranked(lat, lng):
+    """F-10: ranking does not trust the pipeline to have nulled bad coordinates. A shelter it cannot place in
+    Delhi is listed as having no location, never ranked on a bogus distance."""
+    good = shelter("1", "Good", 50, [10, 12])
+    bad = shelter("2", "Bad", 50, [10, 12], lat=lat, lng=lng)
+    d = decide([good, bad], [Person(Category.MAN)], PICKUP, T0)
+    assert [o.shelter.code for o in d.options] == ["1"]
+    assert [s.code for s in d.no_location] == ["2"]
+
+
+def test_delhi_bounds_include_the_edges():
+    edge = shelter("1", "Edge", 50, [10, 12], lat=28.95, lng=77.40)
+    d = decide([edge], [Person(Category.MAN)], (28.90, 77.35), T0)
+    assert [o.shelter.code for o in d.options] == ["1"]

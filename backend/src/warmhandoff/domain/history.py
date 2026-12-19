@@ -4,12 +4,9 @@ from collections import defaultdict
 from datetime import date, datetime
 from math import isfinite
 
-from .ranking import IST, NightCount, ShelterFacts
+from .ranking import DELHI, IST, NightCount, ShelterFacts
 
 SHELTER_TYPES = ("rcc", "porta_cabin", "tent", "special_drive", "temporary", "summer")
-DELHI = (28.35, 28.95, 76.80, 77.40)
-
-
 def timestamp(value: str | None) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(value)

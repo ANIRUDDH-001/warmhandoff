@@ -104,6 +104,18 @@ class Router(Protocol):
     def legs(self, origin: tuple[float, float], dests: list[tuple[float, float]]) -> list[Leg | None]: ...
 
 
+# Delhi NCT bounding box (south, north, west, east). Coordinates outside it, or not finite, are treated as
+# missing: the pipeline already nulls them, and ranking does not rely on that (F-10).
+DELHI = (28.35, 28.95, 76.80, 77.40)
+
+
+def in_delhi(lat: float | None, lng: float | None) -> bool:
+    if not all(type(v) in (int, float) and math.isfinite(v) for v in (lat, lng)):
+        return False
+    south, north, west, east = DELHI
+    return south <= lat <= north and west <= lng <= east
+
+
 def haversine_m(a: tuple[float, float], b: tuple[float, float]) -> float:
     lat1, lng1, lat2, lng2 = map(math.radians, (a[0], a[1], b[0], b[1]))
     h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2
@@ -223,7 +235,7 @@ def decide(
         if suit.verdict is Verdict.NO:
             set_aside.append(SetAside(s, suit.excluded_reason or "Not suitable"))
             continue
-        if s.lat is None or s.lng is None:
+        if not in_delhi(s.lat, s.lng):
             no_location.append(s)
             continue
         d = haversine_m(pickup, (s.lat, s.lng))
