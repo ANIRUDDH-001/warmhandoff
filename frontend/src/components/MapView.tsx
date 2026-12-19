@@ -64,6 +64,10 @@ export default function MapView({ dots, numbered, pickup, onClick, onDot, onNumb
       return;
     }
     map.current = m;
+    // The Amazon Location style asks for a globe. A city map gains nothing from it, and on some GPUs the globe
+    // path (constant pixel readbacks) left parts of the canvas unpainted after scrolling, showing the bare
+    // container. Pin the flat projection every time a style loads.
+    m.on("style.load", () => m.setProjection({ type: "mercator" }));
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     // Fail visibly, never as a blank grey box: a style error, repeated tile errors before any tile
     // loads (e.g. 403 when a privacy setting strips the Referer the map key requires), or no tile in 15 s.
