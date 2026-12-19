@@ -1,0 +1,14 @@
+# Example production deploy settings for `sam deploy`. Copy to samconfig.toml (git-ignored), set AllowedOrigins to your frontend origin, then run `sam build && sam deploy` from backend/.
+# Review every change set before executing it: confirm_changeset stays on.
+version = 0.1
+
+[default.global.parameters]
+stack_name = "warmhandoff"
+region = "ap-southeast-2"
+
+[default.deploy.parameters]
+capabilities = "CAPABILITY_IAM"
+resolve_s3 = true
+confirm_changeset = true
+fail_on_empty_changeset = false
+parameter_overrides = "AllowedOrigins=https://warmhandoff.vercel.app"

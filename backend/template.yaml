@@ -4,7 +4,7 @@ Description: WarmHandoff - evidence-aware night-shelter referrals for Delhi (Win
 
 # Cost and safety notes (docs/AWS_CHECKLIST.md):
 # - No reserved concurrency: the account limit is 10, so none can be reserved.
-# - API throttling caps request rate; logs kept 3 days; S3 objects expire after 30 days.
+# - API throttling caps request rate; logs kept 3 days; superseded S3 snapshots expire after 30 days.
 # - DynamoDB on-demand with TTL clean-up; no PITR, streams or global tables.
 # - The session signing key is an SSM SecureString created outside this template;
 #   only its name appears here.

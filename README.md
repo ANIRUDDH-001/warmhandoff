@@ -69,14 +69,24 @@ Snapshots publish only after validation, through a conditional write of the `CUR
 backend/   Python 3.12 Lambdas (AWS SAM): ingest, API, expiry; tests in backend/tests; evaluations in backend/eval
 frontend/  React + Vite + TypeScript, deployed on Vercel
 scripts/   coordinate tools, live concurrency test, benchmarks, browser checks (scripts/e2e), pre-commit hook
-docs/      design, decisions, evaluations, verification reports, walkthrough, writeup
+docs/      architecture, decisions, evaluations, verification reports, walkthrough, writeup
 ```
 
 ## Run it
 
-Backend tests: `cd backend && uv sync && uv run pytest -q`
+### Prerequisites
 
-Frontend: `cd frontend && npm ci && npm run dev`, with `frontend/.env.local` (see `frontend/.env.example`):
+- Python 3.12 and [uv](https://docs.astral.sh/uv/) (backend)
+- Node.js 22 (as in CI) with npm (frontend and browser checks)
+- For your own deployment:
+  - AWS SAM CLI, and the AWS CLI signed in to an account that can use Lambda, API Gateway, DynamoDB, S3, EventBridge Scheduler, SSM Parameter Store and Amazon Location;
+  - a Vercel project, or any static host.
+
+### Local
+
+Backend tests (no AWS calls): `cd backend && uv sync && uv run pytest -q`
+
+Frontend: `cd frontend && npm ci && npm run dev`. Put these settings in `frontend/.env.local` (see `frontend/.env.example`):
 
 ```
 VITE_API_URL=/api
@@ -85,9 +95,18 @@ VITE_MAP_REGION=ap-southeast-2
 VITE_MAP_KEY=<Amazon Location API key restricted to map tiles and your origins>
 ```
 
-The Vite dev server proxies `/api` to the deployed API, so the production API never needs to allow `localhost`.
+The Vite dev server proxies `/api` to a deployed API, so the production API never needs to allow `localhost`. Without `VITE_MAP_KEY` the app shows a "Map unavailable" notice, and the list views still work.
 
-Deploy the backend from `backend/`: `sam build && sam deploy`. `samconfig.toml` holds the stack name, region and production origin, and asks you to confirm every change set. If CloudFormation reports `S3 error: Access Denied`, run `aws login` again first (D-80).
+### Deploy your own backend
+
+1. Create the session-signing key, a random secret that never leaves AWS:
+   `aws ssm put-parameter --name /warmhandoff/session-key --type SecureString --value "$(openssl rand -base64 48)"`
+2. `cp backend/samconfig.example.toml backend/samconfig.toml`, then set `AllowedOrigins` to your frontend's origin.
+3. From `backend/`: `sam build && sam deploy`. Review the change set before you confirm it. If CloudFormation reports `S3 error: Access Denied`, sign in again (`aws login`) and retry (D-80).
+4. The ingest runs every 3 hours. Until the first snapshot is published the API answers `503 no_data`; to publish one sooner, invoke the ingest function once by hand.
+5. For the map, create an Amazon Location API key that allows only `geo-maps:GetTile` and `geo-maps:GetStaticMap` for your origins, and set it as `VITE_MAP_KEY` in your frontend's environment.
+
+The stack uses Lambda, API Gateway, DynamoDB on-demand, S3, EventBridge Scheduler and Amazon Location. It sets no reserved concurrency, keeps logs for 3 days and is throttled at the stage. Teardown steps are in [docs/SUBMISSION_CHECKLIST.md](docs/SUBMISSION_CHECKLIST.md).
 
 Checks:
 
@@ -99,7 +118,14 @@ Checks:
 
 ## Documentation
 
+- [docs/WRITEUP.md](docs/WRITEUP.md): the submission writeup (problem, what we built, where AWS fits, results, limits)
 - [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md): how every part works
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): API contract, data model, state machine and publication rules
 - [docs/DECISIONS.md](docs/DECISIONS.md): every product, data and engineering decision, with reasons
 - [docs/FINAL_VERIFICATION.md](docs/FINAL_VERIFICATION.md) and [docs/FINAL_REMEDIATION_REPORT.md](docs/FINAL_REMEDIATION_REPORT.md): release verification and the red-team remediation
-- [docs/PLAN.md](docs/PLAN.md): roadmap
+- [docs/EVALUATION.md](docs/EVALUATION.md), [docs/RESULTS.md](docs/RESULTS.md) (frozen v1) and [docs/EVALUATION_ADDENDUM_P0.md](docs/EVALUATION_ADDENDUM_P0.md) (corrected suitability): ranking replay
+- [docs/PLAN.md](docs/PLAN.md): roadmap and phase history
+
+## Licence and data
+
+Code and the team's documentation are under the [MIT licence](LICENSE). DUSIB data, the archived snapshots, the stored shelter coordinates and map imagery are **not** covered by it; see [DATA_NOTICE.md](DATA_NOTICE.md) for sources, attribution and terms.

@@ -7,7 +7,7 @@
 | D-03 | 17 Dec | Missing reports are unknown, not zero; occupancy reported among reporting shelters with coverage shown separately | Team | Correct denominators (38.0% among reporting, 73.3% capacity coverage on 16 Dec) |
 | D-04 | 17 Dec | Suitability = hard constraints with yes/no/unknown evidence; ranking preferences separate; floor ≠ accessibility | Team | Avoid unsafe referrals from heuristics |
 | D-05 | 17 Dec | Frontend on Vercel Hobby; backend Lambda + API Gateway + DynamoDB + S3 + EventBridge via SAM | Team | Team requirement |
-| D-06 | 17 Dec | Bedrock off behind a flag until AWS lifts the restriction (support case 179749780900570 open, live chat requested); no plan upgrade | Team | Invocation blocked on the Free-plan project |
+| D-06 | 17 Dec | Bedrock off behind a flag until AWS lifts the restriction (AWS support request opened; number withheld); no plan upgrade | Team | Invocation blocked on the Free-plan project |
 | D-07 | 17 Dec | Auth: backend-issued short-lived signed demo sessions, one workspace + one role each; signing key in SSM Parameter Store (standard, free) | Team | No sign-up friction for judges; no extra paid service |
 | D-08 | 17 Dec | AWS region ap-southeast-2, profile `winterhacks`; no plan upgrade or paid features without approval | Team | Free plan, $100 credits |
 | D-09 | 17 Dec | Stored geocodes only for shelters lacking DUSIB coordinates (`IntendedUse="Storage"` in the geo-places SDK), one-off | Builder (needs cost OK) | Location terms forbid storing `SingleUse` results |
@@ -57,7 +57,7 @@
 | D-53 | 18 Dec | Candidate reach stays 12 km straight line (shortlist of 8 before any road-time call). Limit: river crossings and one-way roads can make a near shelter slow; road times are shown when Amazon Location answers | Team (approved) | Recorded with its limits |
 | D-54 | 18 Dec | Contact pathway: link only to DUSIB's official website and the shelter's public page. Personal caretaker contacts stay stripped and are never exposed; nothing is invented | Team (approved) | Privacy and accuracy |
 | D-55 | 18 Dec | API input: unknown fields rejected, bools are not integers, `needs` must be an object, decline reasons are an enum (`full`, `cannot_take_group`, `needs_not_met`, `closed`), throttling maps to 503. The demo workspace token model is not production authentication | Builder (P0 brief) | Free text could carry PII; forged fields must fail |
-| D-56 | 18 Dec | Naming: "MVP" and "post-MVP phases 1–4" are historical. The next real Phase 1 starts after Codex verifies the P0 baseline (`docs/CODEX_HANDOVER.md`) | Team | Avoid confusion at handover |
+| D-56 | 18 Dec | Naming: "MVP" and "post-MVP phases 1–4" are historical. The next real Phase 1 starts after Codex verifies the P0 baseline (handover, now `docs/ARCHITECTURE.md`) | Team | Avoid confusion at handover |
 | D-57 | 18 Dec | Amazon Location landmark search approved in principle (D-31); its UI is next-phase work and needs a mockup | Team | Scope control |
 | D-58 | 18 Dec | DUE markers survive failed expiry; attempt and exact deadline identify an obligation; a persisted reconciliation cursor advances through bounded pages | Phase 1 | Transient conflicts and stale events reproduced |
 | D-59 | 18 Dec | Active holds get transactional workspace/shelter index records. Legacy holds are recovered using a capped history query if the index total and pool version do not reconcile. | Phase 1 | Avoid scanning growing history on the normal capacity path and preserve compatibility |
