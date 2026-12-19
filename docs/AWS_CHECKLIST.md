@@ -20,7 +20,7 @@ Checked 17 Dec 2026 with profile `winterhacks`, region ap-southeast-2. ✅ verif
 | AWS Budgets | ✅ | `warmhandoff-monthly` created: $50 limit, alerts at 10/40/100% actual, credits excluded, to team leader's email |
 | Log retention | ✅ | 3 days on every log group in the SAM template |
 | API throttling / CORS | ✅ | 20 rps, burst 40; CORS = `https://warmhandoff.vercel.app` + localhost; preflight answered with 204 |
-| Teardown | ⏳ | `scripts/teardown.ps1`: empty buckets, `sam delete`, delete schedules |
+| Teardown | ⏳ | Steps in `docs/SUBMISSION_CHECKLIST.md` (deletion protection off first, empty bucket, `sam delete`, schedules, SSM key, map key) |
 | Vercel Hobby | ✅ | Project `warmhandoff` live at https://warmhandoff.vercel.app (root `frontend`, Vite) |
 | GitHub | ✅ | Private repo ANIRUDDH-001/warmhandoff; to be made public before submission |
 | Live race test | ✅ | `scripts/p0_live.py` (17 Dec, after D-35/D-36): 20 same-key creates → 1 referral (first run: 7 of the 20 got 503 from Lambda throttling at the account's concurrency of 10, confirmed by 7 throttles in CloudWatch; the script now retries 5xx with the same key, as a volunteer would, and still gets exactly 1); 8 parallel holds for 3 places → 3 held, 5 refused; stale place count → 409 `pool_changed`; pool back to 3/0 after cancel |

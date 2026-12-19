@@ -87,12 +87,13 @@ VITE_MAP_KEY=<Amazon Location API key restricted to map tiles and your origins>
 
 The Vite dev server proxies `/api` to the deployed API, so the production API never needs to allow `localhost`.
 
-Deploy the backend from `backend/`: `sam build && sam deploy`. `samconfig.toml` holds the stack name, region and production origin, and asks you to confirm every change set.
+Deploy the backend from `backend/`: `sam build && sam deploy`. `samconfig.toml` holds the stack name, region and production origin, and asks you to confirm every change set. If CloudFormation reports `S3 error: Access Denied`, run `aws login` again first (D-80).
 
 Checks:
 
 - Local fixture-backed browser smoke with axe (no AWS calls): `npm ci` in `frontend` and `scripts/e2e`, then from `scripts/e2e` run `npx playwright install chromium` and `npm run smoke`.
 - Live concurrency check: `python scripts/p0_live.py <api-url>` (five competing holds for two places must give exactly two holds).
+- Read-only release check at seven widths (axe, CSP, overflow): from `scripts/e2e`, `npm run release`.
 - Bounded performance benchmark: `python scripts/benchmark.py <api-url> <frontend-url> 5`.
 - Evaluations: `docs/EVALUATION.md` (ranking replay), `docs/ALLOCATION_EVALUATION.md` (allocation oracle), `docs/PHASE3A_VERIFICATION.md` (analytics).
 
