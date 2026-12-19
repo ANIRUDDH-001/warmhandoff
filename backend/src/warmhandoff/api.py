@@ -102,31 +102,70 @@ def store() -> Store:
     return Store(client("dynamodb"), os.environ["TABLE"], schedule=schedule_expiry)
 
 
-def take_quota(action: str, now: float, workspace: str | None = None) -> None:
-    """Fixed windows, counted atomically across Lambda containers; TTL only cleans expired counters."""
-    st = store()
-    limits = [("global", 3600, 300)] if action == "options" else [("global", 60, 30)]
-    if workspace:
-        limits.append((workspace, 60, 10))
-    ops = []
-    waits = []
-    for scope, period, limit in limits:
-        window = int(now) // period * period
-        waits.append(window + period - int(now))
-        ops.append({"Update": {"TableName": st.table,
-                               "Key": _dump({"pk": f"QUOTA#{action}#{scope}", "sk": str(window)}),
-                               "UpdateExpression": "SET #n = if_not_exists(#n, :zero) + :one, #ttl = :ttl",
-                               "ConditionExpression": "attribute_not_exists(#n) OR #n < :limit",
-                               "ExpressionAttributeNames": {"#n": "count", "#ttl": "ttl"},
-                               "ExpressionAttributeValues": _dump({":zero": 0, ":one": 1, ":limit": limit,
-                                                                   ":ttl": window + period + 3600})}})
+# Request quotas (D-77). Fixed windows: (bucket, seconds, limit). Checked in order, most specific first, each an
+# atomic single-item conditional update (no transaction, so a busy shared counter never conflicts). A request
+# refused by its source or workspace bucket consumes nothing further; one refused by the global ceiling has
+# used one unit of its source budget (conservative). "routing" is the paid Amazon Location budget: soft, the
+# search falls back to labelled straight-line estimates instead of failing.
+QUOTAS: dict[str, tuple[tuple[str, int, int], ...]] = {
+    "sessions": (("source", 600, 20), ("global", 600, 300)),
+    "options": (("source", 600, 60), ("workspace", 60, 10), ("global", 3600, 3000)),
+    "allocation": (("source", 60, 30), ("workspace", 60, 10), ("global", 60, 600)),
+    "routing": (("global", 3600, 300),),
+}
+
+
+def source_bucket(source_ip: Any) -> str:
+    """The network a request came from, as API Gateway saw it (``requestContext.http.sourceIp``; client
+    forwarding headers are never read). IPv6 is grouped by /64, the smallest block one subscriber usually
+    holds. Anything missing or malformed shares one strict bucket rather than escaping the limit."""
+    import ipaddress
+
     try:
-        st._tx(ops)
-    except Conflict as e:
-        if not e.failed:
-            raise
-        wait = max(waits[i] for i in e.failed)
-        raise ApiError(429, "rate_limit", "Too many requests. Try again after the limit resets.", wait) from e
+        ip = ipaddress.ip_address(str(source_ip).strip()) if source_ip else None
+    except ValueError:
+        ip = None
+    if ip is None:
+        return "unknown"
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return str(ipaddress.ip_network(f"{ip}/64", strict=False).network_address) if ip.version == 6 else str(ip)
+
+
+def _quota_key(action: str, scope: str, value: str, window: int) -> str:
+    """Workspaces are random and short-lived already. A source address is never stored: its key is an HMAC
+    over the address and the window, so keys cannot be linked across windows and expire with their TTL."""
+    if scope != "source":
+        return f"QUOTA#{action}#{value}"
+    digest = hmac.new(auth.signing_key(), f"quota|{action}|{value}|{window}".encode(), hashlib.sha256).hexdigest()
+    return f"QUOTA#{action}#src#{digest[:20]}"
+
+
+def take_quota(action: str, now: float, workspace: str | None = None, source: str | None = None,
+               soft: bool = False) -> bool:
+    """Count one request against every bucket of ``action``. Raises 429 with Retry-After (or returns False
+    when ``soft``) as soon as a bucket is full. TTL only cleans up expired counters; windows are explicit."""
+    st = store()
+    for scope, period, limit in QUOTAS[action]:
+        value = {"global": "global", "workspace": workspace, "source": source_bucket(source)}[scope]
+        if value is None:
+            continue
+        window = int(now) // period * period
+        try:
+            st.client.update_item(
+                TableName=st.table, Key=_dump({"pk": _quota_key(action, scope, value, window), "sk": str(window)}),
+                UpdateExpression="SET #n = if_not_exists(#n, :zero) + :one, #ttl = :ttl",
+                ConditionExpression="attribute_not_exists(#n) OR #n < :limit",
+                ExpressionAttributeNames={"#n": "count", "#ttl": "ttl"},
+                ExpressionAttributeValues=_dump({":zero": 0, ":one": 1, ":limit": limit,
+                                                 ":ttl": window + period + 3600}))
+        except st.client.exceptions.ConditionalCheckFailedException as e:
+            log.info(json.dumps({"event": "rate_limit", "action": action, "bucket": scope}))
+            if soft:
+                return False
+            raise ApiError(429, "rate_limit", "Too many requests. Try again after the limit resets.",
+                           window + period - int(now)) from e
+    return True
 
 
 def schedule_expiry(ws: str, rid: str, at: int, seq: int = 1) -> None:
@@ -315,9 +354,14 @@ def options(ws: str, body: dict, now: float) -> dict:
     pickup = (intake["pickup"]["lat"], intake["pickup"]["lng"])
     excluded, exclusion_start = _already_asked(ws, body.get("after_referral"), snap, now, intake)
     cutoff = timestamp(snap["fetched_at"])
+    chosen = router()
+    paused = isinstance(chosen, LocationRouter) and not take_quota("routing", now, soft=True)
     d = decide([_facts(s, cutoff) for s in snap["shelters"]], group_of(intake), pickup,
-               datetime.fromtimestamp(now, timezone.utc), router=router(), excluded_codes=frozenset(excluded))
+               datetime.fromtimestamp(now, timezone.utc), router=StraightLineRouter() if paused else chosen,
+               excluded_codes=frozenset(excluded))
     out = decision_json(d)
+    if paused:
+        out["notes"].append("Road times are paused for now; travel times are straight-line estimates.")
     if excluded:
         names = {s["code"]: s["name"] for s in snap["shelters"]}
         out["set_aside"] = [{"code": c, "name": names.get(c, c), "reason": "Already asked for this group tonight"}
@@ -534,11 +578,12 @@ _ROUTES = [
 ]
 
 
-def route(method: str, path: str, headers: dict, body: dict, now: float, query: dict | None = None) -> tuple[int, dict]:
+def route(method: str, path: str, headers: dict, body: dict, now: float, query: dict | None = None,
+          source: str | None = None) -> tuple[int, dict]:
     for m, pattern, name in _ROUTES:
         match = re.fullmatch(pattern, path)
         if match and m == method:
-            return dispatch(name, match.groupdict(), headers, body, now, query or {})
+            return dispatch(name, match.groupdict(), headers, body, now, query or {}, source)
     raise ApiError(404, "not_found", "No such endpoint.")
 
 
@@ -578,7 +623,8 @@ def _page_params(query: dict, scope: str, prefix: str) -> tuple[int, str | None]
         raise ApiError(400, "invalid_page", "Invalid page limit or cursor.") from e
 
 
-def dispatch(name: str, p: dict, headers: dict, body: dict, now: float, query: dict | None = None) -> tuple[int, dict]:
+def dispatch(name: str, p: dict, headers: dict, body: dict, now: float, query: dict | None = None,
+             source: str | None = None) -> tuple[int, dict]:
     if name == "health":
         return 200, {"ok": True, "time": int(now)}
     if name == "city":
@@ -588,7 +634,7 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float, query: d
     if name == "shelter":
         return 200, shelter(p["code"], now)
     if name == "session":
-        take_quota("sessions", now)
+        take_quota("sessions", now, source=source)
         ws = auth.new_workspace()
         return 201, {"token": auth.issue(ws, "volunteer"), "workspace": ws, "role": "volunteer"}
     if name == "caretaker_session":
@@ -597,7 +643,7 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float, query: d
                      "simulated": True}
     if name == "options":
         ws = _session(headers, "volunteer").workspace
-        take_quota("options", now, ws)
+        take_quota("options", now, ws, source)
         return 200, options(ws, body, now)
     if name == "allocation":
         from .allocation_api import explore
@@ -605,7 +651,7 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float, query: d
         ws = _session(headers, "volunteer").workspace
         if query:
             raise ApiError(400, "invalid_query", "Allocation requests accept a JSON body only.")
-        take_quota("allocation", now, ws)
+        take_quota("allocation", now, ws, source)
         return 200, explore(ws, body, now)
 
     st = store()
@@ -716,7 +762,7 @@ def handler(event, context):
             body = json.loads(raw) if raw else {}
         if not isinstance(body, dict):
             raise ApiError(400, "invalid_json", "Send a JSON object.")
-        status, payload = route(method, path, headers, body, now, event.get("queryStringParameters"))
+        status, payload = route(method, path, headers, body, now, event.get("queryStringParameters"), http.get("sourceIp"))
     except json.JSONDecodeError:
         status, payload = 400, {"error": {"code": "invalid_json", "message": "Send a JSON object."}}
     except ApiError as e:
