@@ -30,7 +30,8 @@ from typing import Any
 from . import auth
 from .domain.history import DELHI, city_summary, filing_time, last_report, night_json, snapshot_facts, timestamp, window
 from .domain.insights import analyze
-from .domain.ranking import IST, MAX_SNAPSHOT_AGE_DAYS, Decision, NightCount, ShelterFacts, StraightLineRouter, decide
+from .domain.ranking import (IST, MAX_SNAPSHOT_AGE_DAYS, Decision, NightCount, ShelterFacts, StraightLineRouter, decide,
+                             evidence, evidence_group, latest_reported_night)
 from .domain.suitability import Category, Person
 from .referrals import DECLINE_REASONS, MAX_PLACES, Busy, Confirmation, Conflict, NotFound, Replay, Store, _dump, request_hash
 
@@ -342,9 +343,65 @@ def options(ws: str, body: dict, now: float) -> dict:
     return {**_meta(snap), "intake": intake, "decision_id": saved["id"], "decision_expires_at": saved["expires_at"], **out}
 
 
+def evidence_basis(snap: dict, now: float) -> tuple[dict[str, ShelterFacts], str | None, bool]:
+    """The evidence a decision made at ``now`` on ``snap`` stands on: each shelter's facts, the newest night
+    with any filing (an empty newest page column adds nothing, D-75) and whether that night is too old."""
+    cutoff = timestamp(snap["fetched_at"])
+    facts = {s["code"]: _facts(s, cutoff) for s in snap["shelters"]}
+    at = datetime.fromtimestamp(now, timezone.utc)
+    latest = latest_reported_night(list(facts.values()), at)
+    return facts, (latest.isoformat() if latest else None), _too_old(latest, at)
+
+
+def _too_old(latest: date | None, at: datetime) -> bool:
+    return latest is None or (at.astimezone(IST).date() - latest).days > MAX_SNAPSHOT_AGE_DAYS
+
+
+EVIDENCE_KEYS = ("name", "capacity", "evidence_tier", "evidence_group", "had_room", "last_count", "last_night",
+                 "last_reported_at")
+
+
+def option_evidence(f: ShelterFacts, latest: str | None, stale: bool, now: float, group_size: int) -> dict:
+    """The stored-option fields that depend on the report, recomputed now, in the shape ``referral_option`` keeps."""
+    e = evidence(f, None if stale or latest is None else date.fromisoformat(latest),
+                 datetime.fromtimestamp(now, timezone.utc), group_size)
+    return {"name": f.name, "capacity": f.capacity, "evidence_tier": e.tier.name, "evidence_group": evidence_group(e),
+            "had_room": e.had_room, "last_count": e.last_count,
+            "last_night": e.last_night.isoformat() if e.last_night else None,
+            "last_reported_at": e.last_reported_at.isoformat() if e.last_reported_at else None}
+
+
+def stale_reason(receipt: dict, option: dict, group_size: int, snap: dict, now: float) -> str | None:
+    """Why a stored option no longer stands on the published evidence, or None if it still does (D-75).
+
+    * ``new_night``: a filing now exists for a newer night than the one the decision ranked against;
+    * ``report_too_old``: the decision's newest night has since aged past MAX_SNAPSHOT_AGE_DAYS;
+    * ``shelter_changed``: this shelter's own report (count, filing time, capacity or name) differs, or it
+      is no longer listed.
+    A republished snapshot whose only change is an empty new date column, or filings for other shelters on
+    the same night, leaves the option standing: it adds no evidence about this option."""
+    facts, latest, stale = evidence_basis(snap, now)
+    if latest != receipt.get("latest_night"):
+        return "new_night"
+    try:
+        stale_then = _too_old(date.fromisoformat(latest) if latest else None,
+                              datetime.fromisoformat(receipt["decision_time"]))
+    except (KeyError, TypeError, ValueError):
+        return "no_receipt"
+    if stale and not stale_then:
+        return "report_too_old"
+    f = facts.get(option.get("code"))
+    if f is None:
+        return "shelter_changed"
+    now_ev = option_evidence(f, latest, stale, now, group_size)
+    if any(option.get(k) != now_ev[k] for k in EVIDENCE_KEYS):
+        return "shelter_changed"
+    return None
+
+
 def _already_asked(ws: str, rid: Any, snap: dict, now: float, intake: dict) -> tuple[list[str], int]:
     """Shelters tried in the volunteer's previous referral, left out of a new search while no newer DUSIB
-    report exists (so the volunteer is not sent straight back to shelters that just declined or didn't reply)."""
+    reported night exists (so the volunteer is not sent straight back to shelters that just declined or didn't reply)."""
     if rid is None:
         return [], int(now)
     if not isinstance(rid, str) or not re.fullmatch(r"ref_[\w-]{6,20}", rid):
@@ -354,8 +411,8 @@ def _already_asked(ws: str, rid: Any, snap: dict, now: float, intake: dict) -> t
     started = int(receipt.get("exclusion_start", r["created_at"]))
     if r["intake"] != intake or now - started > 3600 or r["state"] not in ("DECLINED", "EXPIRED", "CANCELLED"):
         return [], int(now)
-    if receipt.get("snapshot_id") != snap["snapshot_id"]:
-        return [], int(now)  # newer evidence: everyone is back in
+    if receipt.get("snapshot_id") != snap["snapshot_id"] and evidence_basis(snap, now)[1] != receipt.get("latest_night"):
+        return [], int(now)  # a newer reported night: everyone is back in (an empty new column is not one, D-75)
     return sorted(set(receipt.get("excluded", [])) | set(r.get("tried", [r["current"]["code"]]))), started
 
 
@@ -576,8 +633,10 @@ def dispatch(name: str, p: dict, headers: dict, body: dict, now: float, query: d
             return 200, ref_view(st.get(ws, p["rid"], now), now)
         if p["act"] == "fallback":
             _only(body, {"confirmed_suitability", "confirmed_capacity", "confirm_code"})
+            snap = current_snapshot(now)
             r = st.fallback(ws, p["rid"], now=now, confirm=_confirmation(body),
-                            current_night=current_snapshot(now)["last_night"])
+                            still_valid=lambda item, option: stale_reason(
+                                item.get("receipt") or {}, option, item["intake"]["group_size"], snap, now))
         else:
             _only(body, set())
             r = {"cancel": st.cancel, "extend": st.request_extension}[p["act"]](ws, p["rid"], now=now)

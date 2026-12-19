@@ -204,17 +204,28 @@ def test_search_again_lineage_expires_and_is_bound_to_intake(env):
 
     now = 1_800_000_000
     intake = env.parse_intake({"people": [{"category": "man"}], "pickup": {"lat": 28.6, "lng": 77.2}})
-    snap = {"snapshot_id": "fixture"}
+    # now = 15 Jan 2027 08:00 UTC (13:30 IST). The decision ranked against the night of 14 Jan.
+    def snap(sid, nights):
+        return {"snapshot_id": sid, "fetched_at": "2027-01-15T07:00:00+00:00", "shelters": [
+            {"code": "018", "name": "one", "type": "x", "capacity": 10, "lat": None, "lng": None,
+             "nights": [{"night": n, "count": c, "reported_at": t} for n, c, t in nights]}]}
+    filed = [("2027-01-14", 5, "2027-01-15T01:00:00+05:30")]
+    same = snap("fixture", filed)
     st = env.store()
     options = [{"code": "018", "name": "one", "suitability": "yes", "evidence_group": 0},
                {"code": "098", "name": "two", "suitability": "yes", "evidence_group": 0}]
     r = st.create("ws_a", intake, options, 0, now=now, receipt={"snapshot_id": "fixture", "excluded": ["245"],
-                                                                "exclusion_start": now})
+                                                                "exclusion_start": now, "latest_night": "2027-01-14"})
     st.decline("ws_a", r["id"], "full", now=now + 1)
-    assert env._already_asked("ws_a", r["id"], snap, now + 2, intake) == (["018", "245"], now)
+    assert env._already_asked("ws_a", r["id"], same, now + 2, intake) == (["018", "245"], now)
     changed = {**intake, "pickup": {"lat": 28.7, "lng": 77.2}}
-    assert env._already_asked("ws_a", r["id"], snap, now + 2, changed)[0] == []
-    assert env._already_asked("ws_a", r["id"], {"snapshot_id": "new"}, now + 2, intake)[0] == []
+    assert env._already_asked("ws_a", r["id"], same, now + 2, changed)[0] == []
+    # A republished page whose only change is an empty newest column is not newer evidence (D-75) ...
+    empty_col = snap("new", filed + [("2027-01-15", None, None)])
+    assert env._already_asked("ws_a", r["id"], empty_col, now + 2, intake)[0] == ["018", "245"]
+    # ... but the first filing for a newer night is: everyone is back in.
+    newer = snap("newer", filed + [("2027-01-15", 4, "2027-01-15T12:00:00+05:30")])
+    assert env._already_asked("ws_a", r["id"], newer, now + 2, intake)[0] == []
     assert env._already_asked("ws_a", r["id"], snap, now + 3601, intake)[0] == []
     with pytest.raises(NotFound):
         env._already_asked("ws_b", r["id"], snap, now + 2, intake)

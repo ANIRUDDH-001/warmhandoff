@@ -146,6 +146,11 @@ def _group(e: Evidence) -> int:
     return 3
 
 
+def evidence_group(e: Evidence) -> int:
+    """Public name for the ranking's evidence group (0 best .. 3 silent)."""
+    return _group(e)
+
+
 @dataclass(frozen=True)
 class SetAside:
     shelter: ShelterFacts
